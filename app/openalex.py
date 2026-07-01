@@ -1,0 +1,100 @@
+import json
+from datetime import datetime, timezone
+
+import httpx
+
+from .config import settings
+
+
+def _norm_id(u: str) -> str:
+    return (u or "").rstrip("/").split("/")[-1]
+
+
+def _abstract(inv: dict | None) -> str:
+    if not inv:
+        return ""
+    positions: list[tuple[int, str]] = []
+    for word, idxs in inv.items():
+        for i in idxs:
+            positions.append((i, word))
+    return " ".join(w for _, w in sorted(positions))
+
+
+def _domain(raw: dict) -> str | None:
+    pt = raw.get("primary_topic") or {}
+    for key in ("field", "domain", "subfield"):
+        d = (pt.get(key) or {}).get("display_name")
+        if d:
+            return d
+    cs = raw.get("concepts") or []
+    return cs[0].get("display_name") if cs else None
+
+
+def _parse(raw: dict) -> dict:
+    return {
+        "id": _norm_id(raw.get("id", "")),
+        "title": raw.get("display_name") or "",
+        "year": raw.get("publication_year"),
+        "doi": raw.get("doi"),
+        "domain": _domain(raw),
+        "abstract": _abstract(raw.get("abstract_inverted_index")),
+        "authors": [
+            {"name": (a.get("author") or {}).get("display_name", "")}
+            for a in (raw.get("authorships") or [])
+        ],
+    }
+
+
+def _cache_get(conn, query: str):
+    if conn is None:
+        return None
+    row = conn.execute(
+        "SELECT response_json FROM openalex_cache WHERE query=?", (query,)
+    ).fetchone()
+    return json.loads(row["response_json"]) if row else None
+
+
+def _cache_put(conn, query: str, results: list[dict]) -> None:
+    if conn is None:
+        return
+    conn.execute(
+        "INSERT INTO openalex_cache(query,response_json,ts) VALUES(?,?,?) "
+        "ON CONFLICT(query) DO UPDATE SET response_json=excluded.response_json, ts=excluded.ts",
+        (query, json.dumps(results), datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+
+
+def search(query: str, k: int, conn=None) -> list[dict]:
+    """Grounded retrieval: OpenAlex works with a work_id + domain, cached per query for the stage."""
+    if not settings.openalex_api_key:
+        raise RuntimeError("OPENALEX_API_KEY missing")
+
+    raw_results = _cache_get(conn, query)
+    if raw_results is None:
+        params = {"search": query, "per-page": k, "api_key": settings.openalex_api_key}
+        if settings.openalex_mailto:
+            params["mailto"] = settings.openalex_mailto
+        r = httpx.get(
+            settings.openalex_base + "/works", params=params, timeout=settings.openalex_timeout
+        )
+        r.raise_for_status()
+        raw_results = r.json().get("results", [])
+        _cache_put(conn, query, raw_results)
+
+    out = []
+    for raw in raw_results[:k]:
+        p = _parse(raw)
+        out.append(
+            {
+                "source": "openalex",
+                "work_id": p["id"],
+                "title": p["title"],
+                "snippet": (p["abstract"] or p["title"])[:600],
+                "url": p["doi"] or f"https://openalex.org/{p['id']}",
+                "domain": p["domain"] or "science",
+                "year": p["year"],
+                "authors": p["authors"],
+            }
+        )
+    return out

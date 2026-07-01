@@ -1,0 +1,127 @@
+import json
+
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+from . import db, kg, pipeline, stream
+from .config import PROVIDERS, settings
+
+app = FastAPI(title="RSB M0")
+
+
+def _db():
+    # Fresh connection per request: sync endpoints run in FastAPI's threadpool, and a single shared
+    # sqlite connection is not safe across threads. Low-traffic demo → per-request connect is fine.
+    return db.connect(settings.db_path)
+
+
+@app.on_event("startup")
+def _startup():
+    c = _db()
+    db.init_db(c)
+    c.close()
+
+
+class ChatIn(BaseModel):
+    query: str
+    mode: str = "joe"  # default Joe Sharp (companion-leaning) — brief §Frontend.2
+    provider: str | None = None
+    model: str | None = None
+    thread_id: str | None = None
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+@app.get("/providers")
+def providers():
+    return {
+        "default": {"provider": settings.default_provider, "model": settings.default_model},
+        "providers": [
+            {
+                "id": k,
+                "name": k.capitalize(),
+                "models": v["models"],
+                "has_key": k == "ollama" or bool(v["key"]),
+            }
+            for k, v in PROVIDERS.items()
+        ],
+    }
+
+
+@app.post("/chat")
+def chat(inp: ChatIn):
+    provider = inp.provider or settings.default_provider
+    models = PROVIDERS.get(provider, {}).get("models") or [settings.default_model]
+    model = inp.model or models[0]
+    c = _db()
+    try:
+        return pipeline.run_turn(
+            c, query=inp.query, mode=inp.mode, provider=provider, model=model,
+            thread_id=inp.thread_id,
+        )
+    finally:
+        c.close()
+
+
+@app.post("/chat/stream")
+def chat_stream(inp: ChatIn):
+    provider = inp.provider or settings.default_provider
+    models = PROVIDERS.get(provider, {}).get("models") or [settings.default_model]
+    model = inp.model or models[0]
+
+    def gen():
+        c = _db()
+        try:
+            yield from stream.stream_turn(
+                c, query=inp.query, mode=inp.mode, provider=provider, model=model,
+                thread_id=inp.thread_id,
+            )
+        except Exception as e:  # noqa: BLE001 — surface as an SSE error event, don't drop the stream
+            yield f"data: {json.dumps({'event': 'error', 'message': str(e)})}\n\n"
+        finally:
+            c.close()
+
+    return StreamingResponse(
+        gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.get("/graph")
+def graph(thread_id: str | None = None):
+    c = _db()
+    try:
+        return kg.get_graph(c, thread_id)
+    finally:
+        c.close()
+
+
+@app.get("/threads")
+def threads():
+    c = _db()
+    try:
+        rows = c.execute(
+            "SELECT id,title,mode,provider,model,created_at FROM thread ORDER BY created_at DESC"
+        ).fetchall()
+        return {"threads": [dict(r) for r in rows]}
+    finally:
+        c.close()
+
+
+@app.get("/threads/{tid}")
+def thread(tid: str):
+    c = _db()
+    try:
+        rows = c.execute(
+            "SELECT role,content,grounded_json,ungrounded_json,trailing_question,mode,lane,"
+            "operator,created_at FROM message WHERE thread_id=? ORDER BY created_at",
+            (tid,),
+        ).fetchall()
+        return {"thread_id": tid, "messages": [dict(r) for r in rows]}
+    finally:
+        c.close()
