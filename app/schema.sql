@@ -2,6 +2,7 @@
 
 CREATE TABLE IF NOT EXISTS thread (
   id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL DEFAULT 'local',
   title       TEXT,
   mode        TEXT,              -- john | joe
   provider    TEXT,
@@ -11,6 +12,7 @@ CREATE TABLE IF NOT EXISTS thread (
 
 CREATE TABLE IF NOT EXISTS message (
   id                 TEXT PRIMARY KEY,
+  user_id            TEXT NOT NULL DEFAULT 'local',
   thread_id          TEXT NOT NULL REFERENCES thread(id),
   role               TEXT NOT NULL,   -- user | assistant
   content            TEXT,            -- user query text (assistant uses the split fields below)
@@ -21,6 +23,7 @@ CREATE TABLE IF NOT EXISTS message (
   lane               TEXT,
   operator           TEXT,
   confidence         REAL,
+  trace_id           TEXT,
   provider           TEXT,
   model              TEXT,
   created_at         TEXT NOT NULL
@@ -31,6 +34,7 @@ CREATE INDEX IF NOT EXISTS idx_message_thread ON message(thread_id, created_at);
 -- future frame-conditioned retrieval path ('frame') slots in without a migration. M0 = 'base' only.
 CREATE TABLE IF NOT EXISTS embedding (
   id           TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL DEFAULT 'local',
   ref_type     TEXT NOT NULL,       -- 'message' | 'node'
   ref_id       TEXT NOT NULL,
   conditioning TEXT NOT NULL DEFAULT 'base' CHECK (conditioning IN ('base', 'frame')),
@@ -41,6 +45,7 @@ CREATE TABLE IF NOT EXISTS embedding (
 
 CREATE TABLE IF NOT EXISTS kg_node (
   id               TEXT PRIMARY KEY,   -- work_id for works; 'topic:<hash>' for topics
+  user_id          TEXT NOT NULL DEFAULT 'local',
   thread_id        TEXT,
   label            TEXT NOT NULL,
   kind             TEXT NOT NULL,      -- topic | work
@@ -53,6 +58,7 @@ CREATE TABLE IF NOT EXISTS kg_node (
 
 CREATE TABLE IF NOT EXISTS kg_edge (
   id               TEXT PRIMARY KEY,   -- deterministic: '<src>-><dst>:<kind>' (idempotent upsert)
+  user_id          TEXT NOT NULL DEFAULT 'local',
   thread_id        TEXT,
   src              TEXT NOT NULL,
   dst              TEXT NOT NULL,
@@ -65,6 +71,7 @@ CREATE TABLE IF NOT EXISTS kg_edge (
 -- future push/graduation decision (lane distribution, esp. Lane C %), collected free during the demo.
 CREATE TABLE IF NOT EXISTS query_log (
   id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL DEFAULT 'local',
   query       TEXT NOT NULL,
   lane        TEXT,
   operator    TEXT,
@@ -74,6 +81,7 @@ CREATE TABLE IF NOT EXISTS query_log (
 
 CREATE TABLE IF NOT EXISTS citation (
   id           TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL DEFAULT 'local',
   source_name  TEXT,
   authors_json TEXT,
   year         INTEGER,
@@ -87,6 +95,50 @@ CREATE TABLE IF NOT EXISTS citation (
 -- Stage cache: rehearsed-query OpenAlex results, to guard against latency/rate-limits on stage.
 CREATE TABLE IF NOT EXISTS openalex_cache (
   query         TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL DEFAULT 'local',
+  response_json TEXT NOT NULL,
+  ts            TEXT NOT NULL
+);
+
+-- v2 ops foundations ------------------------------------------------------
+
+-- B11: every LangGraph node persists one row per stage; trace_id groups a run.
+CREATE TABLE IF NOT EXISTS trace (
+  id           TEXT PRIMARY KEY,
+  trace_id     TEXT NOT NULL,
+  user_id      TEXT NOT NULL DEFAULT 'local',
+  stage        TEXT NOT NULL,
+  input_digest TEXT,
+  output_json  TEXT,
+  model        TEXT,
+  tokens_in    INTEGER,   -- NULL until llm.complete returns usage; never fabricated
+  tokens_out   INTEGER,
+  latency_ms   REAL NOT NULL,
+  ts           TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_trace_tid ON trace(trace_id);
+CREATE INDEX IF NOT EXISTS idx_trace_stage ON trace(stage);
+
+-- B10: feedback on surfaced bridges. B9 (graduation) and R1 (eval) both read this.
+CREATE TABLE IF NOT EXISTS bridge_feedback (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL DEFAULT 'local',
+  pair_hash   TEXT NOT NULL,
+  surfaced_in TEXT NOT NULL CHECK (surfaced_in IN ('laneC','laneB','laneA_optin','push')),
+  mode        TEXT,
+  surprising  INTEGER,           -- 1 | 0 | NULL (untapped)
+  useful      INTEGER,           -- 1 | 0 | NULL (untapped)
+  dismissed   INTEGER NOT NULL DEFAULT 0,
+  note        TEXT,
+  ts          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_pair ON bridge_feedback(pair_hash);
+
+-- B12: record/replay store for external retrieval calls (RSB_FIXTURE_MODE).
+CREATE TABLE IF NOT EXISTS fixture (
+  key           TEXT PRIMARY KEY,   -- '<service>:<sha1(request_json)>'
+  service       TEXT NOT NULL,      -- 'openalex' | 'tavily'
+  request_json  TEXT NOT NULL,
   response_json TEXT NOT NULL,
   ts            TEXT NOT NULL
 );
