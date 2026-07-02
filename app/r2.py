@@ -25,11 +25,12 @@ def _run_tier(pairs, complete, conn, want_match: bool) -> dict:
         ea, err_a = _safe_extract(a, complete, conn)
         eb, err_b = _safe_extract(b, complete, conn)
         if ea is None or eb is None:
-            matched = False  # an unextractable side can never claim a match
-            err = err_a or err_b
+            ok = False  # can't verify the pair — counts against the gate in every tier, never as a silent pass
+            err = " | ".join(e for e in (err_a, err_b) if e)
         else:
-            matched, err = structure.same_structure(ea, eb), None
-        ok = matched if want_match else not matched
+            matched = structure.same_structure(ea, eb)
+            ok = matched if want_match else not matched
+            err = None
         if ok:
             hits += 1
         else:

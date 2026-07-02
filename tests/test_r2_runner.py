@@ -70,3 +70,17 @@ def test_transport_error_is_contained_and_recorded():
     rep = r2.run_suite(flaky)  # must return a report, not raise
     assert rep["tier1"]["pass_rate"] < 1.0
     assert any("error" in f for f in rep["tier1"]["failures"])
+
+
+def test_negative_tier_error_counts_against_gate_not_as_silent_pass():
+    good = _scripted_complete()
+    bad_text = r2_data.RANDOM_NEGATIVES[0][0]
+
+    def flaky(messages, **kw):
+        if bad_text in messages[-1]["content"]:  # a tier-2 side times out
+            raise httpx.ReadTimeout("t")
+        return good(messages, **kw)
+
+    rep = r2.run_suite(flaky)
+    assert rep["tier2"]["false_match_rate"] > 0.0                # an unverifiable pair makes the gate REDDER, never greener
+    assert any("error" in f for f in rep["tier2"]["failures"])   # and is recorded, not swallowed

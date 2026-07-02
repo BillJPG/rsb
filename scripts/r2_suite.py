@@ -32,7 +32,7 @@ def main() -> int:
 
     out = pathlib.Path(__file__).resolve().parents[1] / "reports" / "r2_report.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, indent=2))
+    out.write_text(json.dumps(report, indent=2) + "\n")
 
     th = report["thresholds"]
     print(f"model={args.provider}:{args.model} schema_lib_version={report['schema_lib_version']}")
