@@ -1,11 +1,13 @@
 import random
+import re
 import uuid
 
 # R3 model-ceiling check (spec R3): same queries through two generators; blinded human rating of
-# sterility + systematicity; decision rule = strong model stays default iff it beats local by
-# ≥20% RELATIVE on the combined score (n≥30 items). 2026-07-02 reality: no hosted API key in
-# rsb/.env, so the default comparison is local-small vs local-large (qwen3.5 9b vs 27b) — the
-# harness is model-agnostic; rerun with a hosted model when a key lands (OPEN_QUESTIONS item).
+# sterility + systematicity; decision rule = the STRONG model stays default iff IT beats the local
+# one by ≥20% RELATIVE on the combined score (n≥30 items) — direction matters, a local win of any
+# size means pipeline-side-ceiling. 2026-07-02 reality: no hosted API key in rsb/.env, so the
+# default comparison is local-small vs local-large (qwen3.5 9b vs 27b) — the harness is
+# model-agnostic; rerun with a hosted model when a key lands (OPEN_QUESTIONS item).
 
 _ANALOGY_PROMPT = (
     "Offer ONE structural analogy from a DIFFERENT field that shares the causal mechanism of "
@@ -32,6 +34,20 @@ QUERIES: list[str] = [
 ]
 
 
+def _deformat(text: str) -> str:
+    """Strip markdown structure so response FORMAT can't deblind the rater.
+
+    Models have house styles (e.g. one emits a '**Structural Analogy:**/**Mapping:**' template,
+    the other flowing prose) that make items separable by look alone. Remove bold/underline
+    markers, heading/bullet/numbered-list prefixes, and collapse all whitespace to single spaces.
+    """
+    lines = []
+    for line in (text or "").splitlines():
+        lines.append(re.sub(r"^\s*(#+\s*|[-*]\s+|\d+[.)]\s+)", "", line))
+    t = " ".join(lines).replace("**", "").replace("__", "")
+    return re.sub(r"\s+", " ", t).strip()
+
+
 def generate_items(queries, complete_a, complete_b, label_a, label_b, seed: int = 7) -> list[dict]:
     items = []
     for q in queries:
@@ -39,25 +55,37 @@ def generate_items(queries, complete_a, complete_b, label_a, label_b, seed: int 
             text = complete([{"role": "user", "content": _ANALOGY_PROMPT.format(q=q)}],
                             temperature=0.7)
             items.append({"item_id": str(uuid.uuid4())[:8], "query": q,
-                          "text": text.strip(), "hidden_model": label})
+                          "text": _deformat(text), "hidden_model": label})
     random.Random(seed).shuffle(items)
     return items
 
 
-def score(items, ratings) -> dict:
+def score(items, ratings, strong_label: str) -> dict:
     by_model: dict[str, list[float]] = {}
+    invalid: list[str] = []
     for it in items:
         r = ratings.get(it["item_id"])
         if not r:
             continue  # unrated items simply don't count; n is reported
-        combined = (float(r["sterility"]) + float(r["systematicity"])) / 2.0
+        try:
+            combined = (float(r["sterility"]) + float(r["systematicity"])) / 2.0
+        except (KeyError, TypeError, ValueError):
+            invalid.append(it["item_id"])  # hand-typed ratings: missing key / null / non-numeric
+            continue
         by_model.setdefault(it["hidden_model"], []).append(combined)
+    if invalid:
+        print(f"WARNING: {len(invalid)} malformed rating(s) excluded from means: {invalid}")
     scores = {m: sum(v) / len(v) for m, v in by_model.items() if v}
+    n_rated = sum(len(v) for v in by_model.values())
     if len(scores) < 2:
         return {"scores": scores, "relative_gap": 0.0, "verdict": "insufficient-ratings",
-                "n_rated": sum(len(v) for v in by_model.values())}
+                "n_rated": n_rated, "invalid": invalid}
     (m_hi, hi), (m_lo, lo) = sorted(scores.items(), key=lambda kv: -kv[1])
     gap = (hi - lo) / lo if lo > 0 else float("inf")
-    verdict = "strong-model-default" if gap >= 0.20 else "pipeline-side-ceiling"
+    # Direction-aware rule: strong stays default IFF the STRONG model beats the other by ≥20%
+    # relative. A local win (of any size) is evidence the pipeline, not the model, is the ceiling.
+    other = next(m for m in scores if m != strong_label)
+    strong_wins = scores.get(strong_label, 0.0) >= 1.20 * scores[other]
+    verdict = "strong-model-default" if strong_wins else "pipeline-side-ceiling"
     return {"scores": scores, "relative_gap": gap, "verdict": verdict, "winner": m_hi,
-            "n_rated": sum(len(v) for v in by_model.values())}
+            "n_rated": n_rated, "invalid": invalid}

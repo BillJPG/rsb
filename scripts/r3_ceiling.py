@@ -3,9 +3,12 @@
   generate: .venv/bin/python scripts/r3_ceiling.py generate \
                 [--model-a ollama:qwen3.5:9b] [--model-b ollama:qwen3.5:27b]
             -> reports/r3_items.json (blinded), reports/r3_key.json (model key — do not open
-               before rating), reports/r3_rating_sheet.md (fill sterility/systematicity 1-5)
-  score:    .venv/bin/python scripts/r3_ceiling.py score --ratings reports/r3_ratings.json
+               before rating), reports/r3_rating_sheet.md (fill sterility/systematicity 1-5),
+               reports/r3_ratings_skeleton.json (copy to r3_ratings.json and fill the nulls)
+  score:    .venv/bin/python scripts/r3_ceiling.py score --ratings reports/r3_ratings.json \
+                --strong ollama:qwen3.5:27b
             ratings file: {"<item_id>": {"sterility": 1-5, "systematicity": 1-5}, ...}
+            --strong names which label is the STRONG model (the verdict rule is direction-aware).
 """
 import argparse
 import functools
@@ -37,6 +40,21 @@ def _warm(spec: str, complete) -> None:
         print(f"warning: warm-up call for {spec} failed ({e!r}); continuing anyway")
 
 
+def _write_blinded(blind: list[dict]) -> None:
+    """Write every rater-visible artifact from blinded items (the key file is NOT touched here)."""
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    (REPORTS / "r3_items.json").write_text(json.dumps(blind, indent=2))
+    (REPORTS / "r3_ratings_skeleton.json").write_text(json.dumps(
+        {it["item_id"]: {"sterility": None, "systematicity": None} for it in blind}, indent=2))
+    lines = ["# R3 blinded rating sheet", "",
+             "Score each analogy 1-5 on BOTH scales (5 = vivid & structurally mapped, 1 = sterile/surface).",
+             "Copy reports/r3_ratings_skeleton.json to reports/r3_ratings.json and fill in the nulls.", ""]
+    for i, it in enumerate(blind, 1):
+        lines += [f"## {i}/{len(blind)} — {it['item_id']}", f"**Q:** {it['query']}", "", it["text"], "",
+                  "sterility: ☐1 ☐2 ☐3 ☐4 ☐5   systematicity: ☐1 ☐2 ☐3 ☐4 ☐5", ""]
+    (REPORTS / "r3_rating_sheet.md").write_text("\n".join(lines))
+
+
 def generate(args) -> int:
     complete_a = _complete_for(args.model_a)
     complete_b = _complete_for(args.model_b)
@@ -48,17 +66,10 @@ def generate(args) -> int:
     items = r3.generate_items(r3.QUERIES, complete_a, complete_b,
                               args.model_a, args.model_b)
     REPORTS.mkdir(parents=True, exist_ok=True)
-    blind = [{k: v for k, v in it.items() if k != "hidden_model"} for it in items]
-    (REPORTS / "r3_items.json").write_text(json.dumps(blind, indent=2))
     (REPORTS / "r3_key.json").write_text(json.dumps(
         {it["item_id"]: it["hidden_model"] for it in items}, indent=2))
-    lines = ["# R3 blinded rating sheet", "",
-             "Score each analogy 1-5 on BOTH scales (5 = vivid & structurally mapped, 1 = sterile/surface).",
-             "Fill reports/r3_ratings.json as {\"<item_id>\": {\"sterility\": n, \"systematicity\": n}}.", ""]
-    for it in blind:
-        lines += [f"## {it['item_id']}", f"**Q:** {it['query']}", "", it["text"], "",
-                  "sterility: ☐1 ☐2 ☐3 ☐4 ☐5   systematicity: ☐1 ☐2 ☐3 ☐4 ☐5", ""]
-    (REPORTS / "r3_rating_sheet.md").write_text("\n".join(lines))
+    blind = [{k: v for k, v in it.items() if k != "hidden_model"} for it in items]
+    _write_blinded(blind)
     print(f"generated {len(items)} blinded items -> {REPORTS}/r3_items.json + r3_rating_sheet.md")
     return 0
 
@@ -67,7 +78,7 @@ def score(args) -> int:
     key = json.loads((REPORTS / "r3_key.json").read_text())
     items = [{"item_id": iid, "hidden_model": m} for iid, m in key.items()]
     ratings = json.loads(pathlib.Path(args.ratings).read_text())
-    out = r3.score(items, ratings)
+    out = r3.score(items, ratings, args.strong)
     out["ts"] = datetime.now(timezone.utc).isoformat()
     (REPORTS / "r3_verdict.json").write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))
@@ -83,6 +94,8 @@ def main() -> int:
     g.add_argument("--model-b", default="ollama:qwen3.5:27b")
     s = sub.add_parser("score")
     s.add_argument("--ratings", required=True)
+    s.add_argument("--strong", required=True,
+                   help="label of the STRONG model as written in r3_key.json (e.g. ollama:qwen3.5:27b)")
     args = ap.parse_args()
     return generate(args) if args.cmd == "generate" else score(args)
 
