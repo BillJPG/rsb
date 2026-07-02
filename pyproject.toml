@@ -22,5 +22,6 @@ line-length = 100
 target-version = "py311"
 
 [tool.pytest.ini_options]
-addopts = "-q"
+addopts = "-q -m 'not r2'"
 testpaths = ["tests"]
+markers = ["r2: live three-tier extractor validation against a real model (slow, needs Ollama)"]

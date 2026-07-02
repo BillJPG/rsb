@@ -1,0 +1,80 @@
+{
+  "schema_lib_version": "1",
+  "same_band": 0.35,
+  "tier1": {
+    "pass_rate": 0.7,
+    "n": 10,
+    "failures": [
+      {
+        "a": "Electrons orbit the nucleus because electrostatic attraction pulls them inward while their motion keeps them from falling in.",
+        "b": "Planets orbit the sun because gravity pulls them inward while their momentum keeps them from falling in.",
+        "tag_a": "equilibrium",
+        "tag_b": "oscillation"
+      },
+      {
+        "a": "An epidemic spreads as each infected person transmits the pathogen to several susceptible contacts, who then transmit it onward.",
+        "b": "An idea diffuses as each adopter shares it with several receptive acquaintances, who then share it onward.",
+        "tag_a": "cascade",
+        "tag_b": "diffusion"
+      },
+      {
+        "a": "In supply chains, small changes in retail demand amplify into wild swings in factory orders because each stage reacts to delayed, distorted signals.",
+        "b": "In a shower with a slow-responding tap, small temperature adjustments overshoot into swings between scalding and freezing because feedback arrives late.",
+        "tag_a": "bullwhip",
+        "tag_b": "oscillation"
+      }
+    ]
+  },
+  "tier2": {
+    "false_match_rate": 0.30000000000000004,
+    "n": 10,
+    "failures": [
+      {
+        "a": "A violin string's pitch rises with tension and falls with length, following the physics of standing waves.",
+        "b": "Container ships save fuel by traveling more slowly, since drag grows with the square of speed.",
+        "tag_a": "equilibrium",
+        "tag_b": "equilibrium"
+      },
+      {
+        "a": "Honeybees communicate the direction of food through a waggle dance oriented to the sun.",
+        "b": "Sovereign bond yields rise when investors demand compensation for expected inflation.",
+        "tag_a": "oscillation",
+        "tag_b": "oscillation"
+      },
+      {
+        "a": "Glaciers carve U-shaped valleys as their weight grinds rock over millennia.",
+        "b": "A jury must reach a unanimous verdict after deliberating on the evidence presented at trial.",
+        "tag_a": "oscillation",
+        "tag_b": "equilibrium"
+      }
+    ]
+  },
+  "tier3": {
+    "false_match_rate": 0.09999999999999998,
+    "n": 10,
+    "failures": [
+      {
+        "a": "A market crash unfolds as falling prices trigger margin calls, whose forced selling pushes prices down further.",
+        "b": "A program crash happens when a null pointer is dereferenced and the operating system kills the process.",
+        "tag_a": "oscillation",
+        "tag_b": "equilibrium"
+      }
+    ]
+  },
+  "paraphrase": {
+    "tag_agreement": 0.3,
+    "majority_tag": "lock-in",
+    "mean_pairwise_distance": 0.562033285358476,
+    "n_extracted": 9
+  },
+  "thresholds": {
+    "tier1_min": 0.8,
+    "tier2_max": 0.1,
+    "tier3_max": 0.1,
+    "paraphrase_min": 0.9
+  },
+  "passed": false,
+  "provider": "ollama",
+  "model": "qwen3.5:9b",
+  "ts": "2026-07-02T09:57:47.710885+00:00"
+}
