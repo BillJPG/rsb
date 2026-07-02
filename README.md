@@ -60,3 +60,13 @@ is the next phase.
 - **Fixture mode (B12):** `RSB_FIXTURE_MODE=record` persists OpenAlex/Tavily responses;
   `RSB_FIXTURE_MODE=replay` serves them with networking disabled (missing fixture fails loudly).
 - Regression: `.venv/bin/python -m pytest` (one command, from `rsb/`).
+
+## v2 extractor core (Phase 2)
+
+- **Extractor (B1):** `app/extractor.py` — `extract(text, complete)` → schema_tag + canonical
+  skeleton (closed vocabulary, `app/schemalib.py`) + role bindings + operator/goal + per-field
+  confidence. Unknowns land in `schema_gap_log` (report: `schemalib.gap_report`).
+- **R2 gate:** `.venv/bin/python scripts/r2_suite.py` (real model; exit 1 = red = B3/B8 merges
+  blocked). Live pytest form: `pytest -m r2`. Report: `reports/r2_report.json`.
+- **R3 model-ceiling:** `scripts/r3_ceiling.py generate` → blinded `reports/r3_rating_sheet.md`;
+  rate, save `reports/r3_ratings.json`, then `scripts/r3_ceiling.py score --ratings …`.

@@ -2,20 +2,33 @@
   "schema_lib_version": "1",
   "same_band": 0.35,
   "tier1": {
-    "pass_rate": 0.7,
+    "pass_rate": 0.5,
     "n": 10,
     "failures": [
       {
-        "a": "Electrons orbit the nucleus because electrostatic attraction pulls them inward while their motion keeps them from falling in.",
-        "b": "Planets orbit the sun because gravity pulls them inward while their momentum keeps them from falling in.",
+        "a": "Just before a depressive episode, a person's mood recovers more and more slowly from small setbacks, an early warning that the system is losing resilience.",
+        "b": "Just before an ecosystem shifts to a degraded state, it recovers more and more slowly from small disturbances \u2014 critical slowing down warns of the tipping point.",
         "tag_a": "equilibrium",
-        "tag_b": "oscillation"
+        "tag_b": "tipping-point"
+      },
+      {
+        "a": "In an electrical circuit, voltage drives current through a resistor, and resistance limits how much current flows.",
+        "b": "In a hydraulic system, pressure drives water through a pipe, and the pipe's narrowness limits how much water flows.",
+        "tag_a": "equilibrium",
+        "tag_b": "bottleneck"
       },
       {
         "a": "An epidemic spreads as each infected person transmits the pathogen to several susceptible contacts, who then transmit it onward.",
         "b": "An idea diffuses as each adopter shares it with several receptive acquaintances, who then share it onward.",
         "tag_a": "cascade",
         "tag_b": "diffusion"
+      },
+      {
+        "a": "A gambler with a small bankroll making fair bets will eventually hit zero, and the smaller the bankroll the sooner ruin arrives.",
+        "b": "A small population fluctuating randomly in size will eventually hit extinction, and the smaller the population the sooner it winks out.",
+        "tag_a": "gamblers-ruin",
+        "tag_b": null,
+        "error": "timed out"
       },
       {
         "a": "In supply chains, small changes in retail demand amplify into wild swings in factory orders because each stage reacts to delayed, distorted signals.",
@@ -30,22 +43,25 @@
     "n": 10,
     "failures": [
       {
-        "a": "A violin string's pitch rises with tension and falls with length, following the physics of standing waves.",
-        "b": "Container ships save fuel by traveling more slowly, since drag grows with the square of speed.",
-        "tag_a": "equilibrium",
-        "tag_b": "equilibrium"
+        "a": "Sourdough bread rises because wild yeast ferments sugars and the resulting gas is trapped by the gluten network.",
+        "b": "The supreme court's docket is set by granting certiorari to a small fraction of petitions each term.",
+        "tag_a": null,
+        "tag_b": "bottleneck",
+        "error": "timed out"
       },
       {
-        "a": "Honeybees communicate the direction of food through a waggle dance oriented to the sun.",
-        "b": "Sovereign bond yields rise when investors demand compensation for expected inflation.",
-        "tag_a": "oscillation",
-        "tag_b": "oscillation"
+        "a": "A hash table gives constant-time lookup by mapping each key to a bucket index.",
+        "b": "Coral reefs bleach when warm water makes corals expel their symbiotic algae.",
+        "tag_a": null,
+        "tag_b": "other",
+        "error": "timed out"
       },
       {
-        "a": "Glaciers carve U-shaped valleys as their weight grinds rock over millennia.",
-        "b": "A jury must reach a unanimous verdict after deliberating on the evidence presented at trial.",
-        "tag_a": "oscillation",
-        "tag_b": "equilibrium"
+        "a": "The moon causes tides by pulling the near-side ocean harder than the far side.",
+        "b": "Compilers translate source code into machine instructions through parsing and code generation.",
+        "tag_a": null,
+        "tag_b": "other",
+        "error": "timed out"
       }
     ]
   },
@@ -54,18 +70,19 @@
     "n": 10,
     "failures": [
       {
-        "a": "A market crash unfolds as falling prices trigger margin calls, whose forced selling pushes prices down further.",
-        "b": "A program crash happens when a null pointer is dereferenced and the operating system kills the process.",
-        "tag_a": "oscillation",
-        "tag_b": "equilibrium"
+        "a": "A wildfire spreads as heat from burning trees ignites neighboring trees, each new fire igniting the next.",
+        "b": "A fire sale is when a firm must sell assets quickly at steep discounts because it needs cash immediately.",
+        "tag_a": "cascade",
+        "tag_b": null,
+        "error": "timed out"
       }
     ]
   },
   "paraphrase": {
-    "tag_agreement": 0.3,
-    "majority_tag": "lock-in",
-    "mean_pairwise_distance": 0.562033285358476,
-    "n_extracted": 9
+    "tag_agreement": 0.9,
+    "majority_tag": "tipping-point",
+    "mean_pairwise_distance": 0.3053196284363661,
+    "n_extracted": 10
   },
   "thresholds": {
     "tier1_min": 0.8,
@@ -76,5 +93,5 @@
   "passed": false,
   "provider": "ollama",
   "model": "qwen3.5:9b",
-  "ts": "2026-07-02T09:57:47.710885+00:00"
+  "ts": "2026-07-02T13:01:42.614692+00:00"
 }

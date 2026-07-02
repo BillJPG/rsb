@@ -3,6 +3,8 @@
 Score each analogy 1-5 on BOTH scales (5 = vivid & structurally mapped, 1 = sterile/surface).
 Copy reports/r3_ratings_skeleton.json to reports/r3_ratings.json and fill in the nulls.
 
+Caveat: do NOT use sectioning/labeling style (e.g. 'Analogy:', 'Mapping:') as a rating shortcut — rate the analogy's content only.
+
 ## 1/30 — 50309b90
 **Q:** What lets misinformation outrun corrections on social platforms?
 

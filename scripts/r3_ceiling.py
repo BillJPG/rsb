@@ -48,7 +48,10 @@ def _write_blinded(blind: list[dict]) -> None:
         {it["item_id"]: {"sterility": None, "systematicity": None} for it in blind}, indent=2))
     lines = ["# R3 blinded rating sheet", "",
              "Score each analogy 1-5 on BOTH scales (5 = vivid & structurally mapped, 1 = sterile/surface).",
-             "Copy reports/r3_ratings_skeleton.json to reports/r3_ratings.json and fill in the nulls.", ""]
+             "Copy reports/r3_ratings_skeleton.json to reports/r3_ratings.json and fill in the nulls.",
+             "",
+             "Caveat: do NOT use sectioning/labeling style (e.g. 'Analogy:', 'Mapping:') as a rating "
+             "shortcut — rate the analogy's content only.", ""]
     for i, it in enumerate(blind, 1):
         lines += [f"## {i}/{len(blind)} — {it['item_id']}", f"**Q:** {it['query']}", "", it["text"], "",
                   "sterility: ☐1 ☐2 ☐3 ☐4 ☐5   systematicity: ☐1 ☐2 ☐3 ☐4 ☐5", ""]
@@ -79,6 +82,8 @@ def score(args) -> int:
     items = [{"item_id": iid, "hidden_model": m} for iid, m in key.items()]
     ratings = json.loads(pathlib.Path(args.ratings).read_text())
     out = r3.score(items, ratings, args.strong)
+    if args.strong not in out["scores"]:  # a typo'd label else silently forces pipeline-side-ceiling
+        sys.exit(f"--strong label {args.strong!r} not among rated models {sorted(out['scores'])}")
     out["ts"] = datetime.now(timezone.utc).isoformat()
     (REPORTS / "r3_verdict.json").write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))
