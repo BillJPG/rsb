@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from . import db, kg, pipeline, stream
+from . import db, kg, pipeline, stream, trace
 from .config import PROVIDERS, settings
 
 app = FastAPI(title="RSB M0")
@@ -123,5 +123,23 @@ def thread(tid: str):
             (tid,),
         ).fetchall()
         return {"thread_id": tid, "messages": [dict(r) for r in rows]}
+    finally:
+        c.close()
+
+
+@app.get("/trace/{trace_id}")
+def get_trace(trace_id: str):
+    c = _db()
+    try:
+        return {"trace_id": trace_id, "stages": trace.get_trace(c, trace_id)}
+    finally:
+        c.close()
+
+
+@app.get("/admin/latency")
+def admin_latency():
+    c = _db()
+    try:
+        return trace.stage_latencies(c)
     finally:
         c.close()
