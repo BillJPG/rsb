@@ -142,3 +142,25 @@ CREATE TABLE IF NOT EXISTS fixture (
   response_json TEXT NOT NULL,
   ts            TEXT NOT NULL
 );
+
+-- B2: extraction gap ledger — unknown schemas / unmappable relations, never force-fit (log-and-surface).
+CREATE TABLE IF NOT EXISTS schema_gap_log (
+  id                 TEXT PRIMARY KEY,
+  user_id            TEXT NOT NULL DEFAULT 'local',
+  kind               TEXT NOT NULL CHECK (kind IN ('schema','relation')),
+  raw                TEXT NOT NULL,
+  context            TEXT,
+  schema_lib_version TEXT NOT NULL,
+  ts                 TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_gap_raw ON schema_gap_log(kind, raw);
+
+-- B1: extractor-vs-gate operator disagreements (extractor wins; rate = gate-quality metric for R4).
+CREATE TABLE IF NOT EXISTS operator_disagreement_log (
+  id        TEXT PRIMARY KEY,
+  user_id   TEXT NOT NULL DEFAULT 'local',
+  query_id  TEXT,
+  gate_op   TEXT,
+  extractor_op TEXT,
+  ts        TEXT NOT NULL
+);
