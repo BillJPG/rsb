@@ -1,6 +1,9 @@
 import hashlib
+import logging
 import uuid
 from datetime import datetime, timezone
+
+log = logging.getLogger("rsb.feedback")
 
 # B10 feedback store. Every surfaced bridge (Lane C payload, Lane B garnish, Lane A opt-in, push)
 # renders two one-tap toggles — "Surprising?" and "Useful?" — plus dismiss. B9's graduation trigger
@@ -43,7 +46,12 @@ def add(
 
 
 def rates(conn, group_by=("surfaced_in", "mode")) -> list[dict]:
-    cols = [c for c in group_by if c in _ALLOWED_GROUPS] or ["surfaced_in"]  # allowlist, never interpolate input
+    cols = [c for c in group_by if c in _ALLOWED_GROUPS]  # allowlist, never interpolate input
+    dropped = [c for c in group_by if c not in _ALLOWED_GROUPS]
+    if dropped:
+        log.warning("rates(): dropped unknown group_by columns %s", dropped)
+    if not cols:
+        cols = ["surfaced_in"]
     sel = ",".join(cols)
     rows = conn.execute(
         f"SELECT {sel}, COUNT(*) AS n, "

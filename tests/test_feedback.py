@@ -47,7 +47,9 @@ def test_rates_grouped_by_surfaced_in_and_mode(conn):
     assert b["n"] == 1 and b["dismiss_rate"] == 1.0 and b["surprise_useful_rate"] == 0.0
 
 
-def test_rates_rejects_unknown_group_columns(conn):
+def test_rates_drops_unknown_group_columns_and_logs(conn, caplog):
     feedback.add(conn, pair_hash="x", surfaced_in="push")
-    (r,) = feedback.rates(conn, group_by=("surfaced_in", "ts; DROP TABLE trace"))
-    assert r["surfaced_in"] == "push"   # unknown column silently ignored, falls back to allowed set
+    with caplog.at_level("WARNING", logger="rsb.feedback"):
+        (r,) = feedback.rates(conn, group_by=("surfaced_in", "ts; DROP TABLE trace"))
+    assert r["surfaced_in"] == "push"          # allowlist still holds
+    assert "ts; DROP TABLE trace" in caplog.text  # dropped column surfaced in the log

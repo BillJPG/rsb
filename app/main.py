@@ -170,6 +170,6 @@ def post_feedback(inp: FeedbackIn):
 def feedback_rates(group_by: str = "surfaced_in,mode"):
     c = _db()
     try:
-        return {"rates": feedback.rates(c, tuple(group_by.split(",")))}
+        return {"rates": feedback.rates(c, tuple(p.strip() for p in group_by.split(",")))}
     finally:
         c.close()
