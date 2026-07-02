@@ -50,3 +50,15 @@ def test_same_structure_hybrid_rules():
     assert structure.same_structure(_e("oscillation", _RUTHERFORD), _e("equilibrium", _SOLAR))    # distance rescue
     assert not structure.same_structure(_e("other", _RUTHERFORD), _e("other", _SOLAR))            # other never matches by tag
     assert not structure.same_structure(_e("oscillation", _RUTHERFORD), _e("tragedy-of-commons", _COMMONS))
+
+
+def test_unknown_middle_breaks_adjacency_and_raw_relations_are_ignored():
+    with_gap = structure.skeleton_vector([
+        {"relation": "CAUSES", "args": []},
+        {"relation": "OTHER_RELATION", "args": []},
+        {"relation": "DAMPENS", "args": []},
+    ])
+    assert "CAUSES>DAMPENS" not in with_gap            # a gap does not manufacture adjacency
+    assert with_gap == {"CAUSES": 1.0, "DAMPENS": 1.0}
+    raw = structure.skeleton_vector([{"relation": "causes stuff", "args": []}])
+    assert raw == {}                                    # un-normalized strings never become features

@@ -1,5 +1,7 @@
 import math
 
+from . import schemalib
+
 # Structural distance on the canonical skeleton — deterministic sparse features over the CLOSED
 # predicate vocabulary. Deliberately NOT a text embedding: the feature space is the relation
 # chain itself, so distance cannot degenerate into topical cosine (spec B1 invariant).
@@ -8,15 +10,22 @@ import math
 
 SAME_BAND = 0.35  # tuned same-structure band; R2 owns tuning — change is a deliberate versioned edit
 
+_KNOWN = frozenset(schemalib.PREDICATES) - {"OTHER_RELATION"}
+
 
 def skeleton_vector(skeleton: list[dict]) -> dict[str, float]:
-    rels = [s.get("relation", "") for s in (skeleton or []) if s.get("relation") != "OTHER_RELATION"]
+    """Sparse features over the CLOSED vocabulary only — un-normalized strings never count."""
+    rels = [s.get("relation", "") for s in (skeleton or [])]
     v: dict[str, float] = {}
     for r in rels:
-        v[r] = v.get(r, 0.0) + 1.0
+        if r in _KNOWN:
+            v[r] = v.get(r, 0.0) + 1.0
+    # bigrams over the ORIGINAL chain — an unknown middle step breaks adjacency, it must not
+    # manufacture a bigram between relations that were never actually next to each other
     for a, b in zip(rels, rels[1:]):
-        k = f"{a}>{b}"
-        v[k] = v.get(k, 0.0) + 1.0
+        if a in _KNOWN and b in _KNOWN:
+            k = f"{a}>{b}"
+            v[k] = v.get(k, 0.0) + 1.0
     return v
 
 
