@@ -49,3 +49,14 @@ uvicorn app.main:app --reload --port 8080
 Lane-based routing, push-on-insertion, graduation trigger, blinded eval harness, global graph view,
 frame-conditioned retrieval (`embedding.conditioning='frame'`). Frontend (chat + react-force-graph)
 is the next phase.
+
+## v2 ops foundations (Phase 1)
+
+- **Tracing (B11):** every pipeline stage writes a `trace` row. Inspect a run:
+  `GET /trace/{trace_id}` (the trace_id is in every `/chat` response / `done` SSE payload).
+  Per-stage p50/p95: `GET /admin/latency`.
+- **Feedback (B10):** `POST /feedback` `{pair_hash, surfaced_in, mode?, surprising?, useful?, dismissed?}`;
+  rates: `GET /feedback/rates?group_by=surfaced_in,mode`.
+- **Fixture mode (B12):** `RSB_FIXTURE_MODE=record` persists OpenAlex/Tavily responses;
+  `RSB_FIXTURE_MODE=replay` serves them with networking disabled (missing fixture fails loudly).
+- Regression: `.venv/bin/python -m pytest` (one command, from `rsb/`).
