@@ -93,9 +93,11 @@ def test_unknown_mode_fails_loudly(conn, monkeypatch):
         fixtures.fetch(conn, "openalex", {"q": "x"}, _no_network)
 
 
-def test_settings_rejects_bad_fixture_mode():
+def test_settings_rejects_bad_fixture_mode(monkeypatch):
     import pydantic
-    import pytest as _pytest
+
     from app.config import Settings
-    with _pytest.raises(pydantic.ValidationError):
-        Settings(fixture_mode="bogus")
+
+    monkeypatch.setenv("RSB_FIXTURE_MODE", "bogus")
+    with pytest.raises(pydantic.ValidationError):
+        Settings()

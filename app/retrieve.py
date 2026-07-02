@@ -1,5 +1,9 @@
+import logging
+
 from . import openalex, tavily
 from .config import settings
+
+log = logging.getLogger("rsb.retrieve")
 
 
 def blend(query: str, k: int | None = None, conn=None) -> list[dict]:
@@ -13,10 +17,10 @@ def blend(query: str, k: int | None = None, conn=None) -> list[dict]:
     out: list[dict] = []
     try:
         out.extend(openalex.search(query, k, conn=conn))
-    except Exception:  # noqa: BLE001 — demo resilience; a dead source just yields no grounded works
-        pass
+    except Exception as e:  # noqa: BLE001 — demo resilience; a dead source just yields no grounded works
+        log.warning("blend: openalex failed: %s", e)
     try:
         out.extend(tavily.search(query, max(3, k // 2), conn=conn))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001
+        log.warning("blend: tavily failed: %s", e)
     return out

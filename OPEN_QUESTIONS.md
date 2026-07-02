@@ -9,7 +9,7 @@ here instead of a silent improvisation. BLOCKING items must be empty before any 
 
 ## Open
 
-(none)
+- Empty-string env (`RSB_FIXTURE_MODE=`) crashes at Settings load — Literal rejects "". Latent today (no .env sets it). Decide in Phase 2: coerce ""→"off" vs document "unset, don't set-empty". (final review 2026-07-02)
 
 ## Resolved
 

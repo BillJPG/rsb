@@ -2,9 +2,9 @@ import json
 import uuid
 from datetime import datetime, timezone
 
-from . import gate, kg, llm, retrieve, synth, trace
+from . import gate, kg, synth, trace
 from .config import settings
-from .pipeline import Deps, default_deps
+from .pipeline import default_deps
 
 # SSE streaming of a turn. The answer is a structured card (grounded/ungrounded/question), so we don't
 # stream half-parsed JSON — we stream the PIPELINE as it runs (classify → search → synthesize) then
