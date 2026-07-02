@@ -1,9 +1,11 @@
+from typing import Literal
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
 
     db_path: str = "./data/rsb.db"
 
@@ -31,7 +33,7 @@ class Settings(BaseSettings):
     retrieve_k: int = 8
 
     # B12 — 'off' | 'record' | 'replay'. In replay the retrieval clients NEVER hit the network.
-    fixture_mode: str = Field("off", validation_alias="RSB_FIXTURE_MODE")
+    fixture_mode: Literal["off", "record", "replay"] = Field("off", validation_alias="RSB_FIXTURE_MODE")
 
 
 settings = Settings()

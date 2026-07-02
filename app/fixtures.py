@@ -28,18 +28,26 @@ def fetch(conn, service: str, request: dict, do_fetch):
     replay -> serve from fixtures; missing key raises FixtureMissing (never touches the network)
     """
     mode = settings.fixture_mode
-    if mode == "off" or conn is None:
+    if mode == "off":
         return do_fetch()
+    if conn is None:  # record can't persist and replay can't serve without a db — fail loudly
+        msg = f"fixture_mode={mode!r} requires a db connection (service={service})"
+        log.error("%s", msg)
+        raise FixtureMissing(msg)
 
     key = _key(service, request)
     if mode == "replay":
         row = conn.execute("SELECT response_json FROM fixture WHERE key=?", (key,)).fetchone()
         if not row:
             msg = f"no fixture for {service} key={key} request={json.dumps(request)[:200]}"
-            log.error(msg)
+            log.error("%s", msg)
             raise FixtureMissing(msg)
         return json.loads(row["response_json"])
 
+    if mode != "record":
+        msg = f"unknown fixture_mode {mode!r} (expected off|record|replay)"
+        log.error("%s", msg)
+        raise FixtureMissing(msg)
     resp = do_fetch()  # record
     conn.execute(
         "INSERT INTO fixture(key,service,request_json,response_json,ts) VALUES(?,?,?,?,?) "

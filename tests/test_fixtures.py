@@ -79,3 +79,23 @@ def test_openalex_and_tavily_replay_end_to_end(conn, monkeypatch):
     assert works[0]["work_id"] == "W1" and works[0]["domain"] == "Economics"
     webs = tavily.search("kelly", 4, conn=conn)
     assert webs[0]["source"] == "web" and webs[0]["title"] == "blog"
+
+
+def test_replay_without_conn_fails_loudly(monkeypatch):
+    monkeypatch.setattr(settings, "fixture_mode", "replay")
+    with pytest.raises(fixtures.FixtureMissing):
+        fixtures.fetch(None, "openalex", {"q": "x"}, _no_network)
+
+
+def test_unknown_mode_fails_loudly(conn, monkeypatch):
+    monkeypatch.setattr(settings, "fixture_mode", "Replay")  # typo'd casing must not silently record
+    with pytest.raises(fixtures.FixtureMissing):
+        fixtures.fetch(conn, "openalex", {"q": "x"}, _no_network)
+
+
+def test_settings_rejects_bad_fixture_mode():
+    import pydantic
+    import pytest as _pytest
+    from app.config import Settings
+    with _pytest.raises(pydantic.ValidationError):
+        Settings(fixture_mode="bogus")
