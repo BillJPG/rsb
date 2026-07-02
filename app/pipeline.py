@@ -46,7 +46,7 @@ class TurnState(TypedDict, total=False):
 
 def _gate(s: TurnState) -> dict:
     with trace.span(s["conn"], s["trace_id"], "gate", user_id=s["user_id"], inp=s["query"]) as box:
-        out = gate.classify(s["conn"], s["query"], s["deps"].complete)
+        out = gate.classify(s["conn"], s["query"], s["deps"].complete, user_id=s["user_id"])
         box["output"] = out
     return out
 
@@ -70,7 +70,8 @@ def _synthesize(s: TurnState) -> dict:
 
 def _kg_write(s: TurnState) -> dict:
     with trace.span(s["conn"], s["trace_id"], "kg_write", user_id=s["user_id"]) as box:
-        topic_id = kg.write_turn(s["conn"], s["thread_id"], s["query"], s["grounded"], s["candidates"])
+        topic_id = kg.write_turn(s["conn"], s["thread_id"], s["query"], s["grounded"], s["candidates"],
+                                 user_id=s["user_id"])
         box["output"] = {"topic_id": topic_id}
     return {"topic_id": topic_id}
 
@@ -113,12 +114,12 @@ def run_turn(
     if not thread_id:
         thread_id = str(uuid.uuid4())
         conn.execute(
-            "INSERT INTO thread(id,title,mode,provider,model,created_at) VALUES(?,?,?,?,?,?)",
-            (thread_id, query[:60], mode, provider, model, now),
+            "INSERT INTO thread(id,title,mode,provider,model,created_at,user_id) VALUES(?,?,?,?,?,?,?)",
+            (thread_id, query[:60], mode, provider, model, now, user_id),
         )
     conn.execute(
-        "INSERT INTO message(id,thread_id,role,content,created_at) VALUES(?,?,?,?,?)",
-        (str(uuid.uuid4()), thread_id, "user", query, now),
+        "INSERT INTO message(id,thread_id,role,content,created_at,user_id) VALUES(?,?,?,?,?,?)",
+        (str(uuid.uuid4()), thread_id, "user", query, now, user_id),
     )
     conn.commit()
 
@@ -133,10 +134,10 @@ def run_turn(
     mid = str(uuid.uuid4())
     conn.execute(
         "INSERT INTO message(id,thread_id,role,content,grounded_json,ungrounded_json,"
-        "trailing_question,mode,lane,operator,confidence,trace_id,provider,model,created_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "trailing_question,mode,lane,operator,confidence,trace_id,provider,model,created_at,user_id) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (mid, thread_id, "assistant", None, json.dumps(grounded), json.dumps(ungrounded),
-         tq, mode, lane, operator, conf, trace_id, provider, model, _now()),
+         tq, mode, lane, operator, conf, trace_id, provider, model, _now(), user_id),
     )
     conn.commit()
 

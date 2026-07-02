@@ -28,18 +28,18 @@ def stream_turn(conn, *, query, mode, provider, model, thread_id=None, deps=None
     if not thread_id:
         thread_id = str(uuid.uuid4())
         conn.execute(
-            "INSERT INTO thread(id,title,mode,provider,model,created_at) VALUES(?,?,?,?,?,?)",
-            (thread_id, query[:60], mode, provider, model, now),
+            "INSERT INTO thread(id,title,mode,provider,model,created_at,user_id) VALUES(?,?,?,?,?,?,?)",
+            (thread_id, query[:60], mode, provider, model, now, user_id),
         )
     conn.execute(
-        "INSERT INTO message(id,thread_id,role,content,created_at) VALUES(?,?,?,?,?)",
-        (str(uuid.uuid4()), thread_id, "user", query, now),
+        "INSERT INTO message(id,thread_id,role,content,created_at,user_id) VALUES(?,?,?,?,?,?)",
+        (str(uuid.uuid4()), thread_id, "user", query, now, user_id),
     )
     conn.commit()
 
     yield _sse("stage", stage="gate", label="Classifying the question")
     with trace.span(conn, trace_id, "gate", user_id=user_id, inp=query) as box:
-        g = gate.classify(conn, query, complete)
+        g = gate.classify(conn, query, complete, user_id=user_id)
         box["output"] = g
     yield _sse("stage", stage="gated", label=f"Lane {g['lane']} · {g['operator']}",
                lane=g["lane"], operator=g["operator"])
@@ -60,17 +60,17 @@ def stream_turn(conn, *, query, mode, provider, model, thread_id=None, deps=None
                          "trailing_question": out["trailing_question"]}
 
     with trace.span(conn, trace_id, "kg_write", user_id=user_id) as box:
-        topic_id = kg.write_turn(conn, thread_id, query, out["grounded"], cands)
+        topic_id = kg.write_turn(conn, thread_id, query, out["grounded"], cands, user_id=user_id)
         box["output"] = {"topic_id": topic_id}
 
     mid = str(uuid.uuid4())
     conn.execute(
         "INSERT INTO message(id,thread_id,role,content,grounded_json,ungrounded_json,"
-        "trailing_question,mode,lane,operator,confidence,trace_id,provider,model,created_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "trailing_question,mode,lane,operator,confidence,trace_id,provider,model,created_at,user_id) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (mid, thread_id, "assistant", None, json.dumps(out["grounded"]), json.dumps(out["ungrounded"]),
          out["trailing_question"], mode, g["lane"], g["operator"], g["confidence"], trace_id, provider, model,
-         _now()),
+         _now(), user_id),
     )
     conn.commit()
 

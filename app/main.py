@@ -30,6 +30,7 @@ class ChatIn(BaseModel):
     provider: str | None = None
     model: str | None = None
     thread_id: str | None = None
+    user_id: str = "local"
 
 
 @app.get("/health")
@@ -62,7 +63,7 @@ def chat(inp: ChatIn):
     try:
         return pipeline.run_turn(
             c, query=inp.query, mode=inp.mode, provider=provider, model=model,
-            thread_id=inp.thread_id,
+            thread_id=inp.thread_id, user_id=inp.user_id,
         )
     finally:
         c.close()
@@ -79,7 +80,7 @@ def chat_stream(inp: ChatIn):
         try:
             yield from stream.stream_turn(
                 c, query=inp.query, mode=inp.mode, provider=provider, model=model,
-                thread_id=inp.thread_id,
+                thread_id=inp.thread_id, user_id=inp.user_id,
             )
         except Exception as e:  # noqa: BLE001 — surface as an SSE error event, don't drop the stream
             yield f"data: {json.dumps({'event': 'error', 'message': str(e)})}\n\n"

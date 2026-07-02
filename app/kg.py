@@ -14,25 +14,26 @@ def _topic_id(thread_id: str, query: str) -> str:
     return f"{thread_id}:topic:" + hashlib.sha1(query.strip().lower().encode()).hexdigest()[:12]
 
 
-def _upsert_node(conn, node_id, thread_id, *, label, kind, domain, work_id, url) -> None:
+def _upsert_node(conn, node_id, thread_id, *, label, kind, domain, work_id, url, user_id="local") -> None:
     conn.execute(
-        "INSERT INTO kg_node(id,thread_id,label,kind,domain,work_id,url,provenance_json,created_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+        "INSERT INTO kg_node(id,thread_id,label,kind,domain,work_id,url,provenance_json,created_at,user_id) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
         "label=excluded.label, domain=excluded.domain, url=excluded.url",
-        (node_id, thread_id, label, kind, domain, work_id, url, None, _now()),
+        (node_id, thread_id, label, kind, domain, work_id, url, None, _now(), user_id),
     )
 
 
-def _upsert_edge(conn, src, dst, kind, thread_id, prov) -> None:
+def _upsert_edge(conn, src, dst, kind, thread_id, prov, user_id="local") -> None:
     eid = f"{src}->{dst}:{kind}"
     conn.execute(
-        "INSERT OR IGNORE INTO kg_edge(id,thread_id,src,dst,kind,provenance_json,created_at) "
-        "VALUES(?,?,?,?,?,?,?)",
-        (eid, thread_id, src, dst, kind, json.dumps(prov) if prov else None, _now()),
+        "INSERT OR IGNORE INTO kg_edge(id,thread_id,src,dst,kind,provenance_json,created_at,user_id) "
+        "VALUES(?,?,?,?,?,?,?,?)",
+        (eid, thread_id, src, dst, kind, json.dumps(prov) if prov else None, _now(), user_id),
     )
 
 
-def write_turn(conn, thread_id: str, query: str, grounded: list[dict], candidates: list[dict]) -> str:
+def write_turn(conn, thread_id: str, query: str, grounded: list[dict], candidates: list[dict],
+               user_id: str = "local") -> str:
     """Idempotent per-turn KG write: topic node + grounded work nodes + edges. Returns topic id.
 
     Adds at most one `cross_domain` edge per turn — the emphasized dashed bridge the UI highlights —
@@ -51,7 +52,7 @@ def write_turn(conn, thread_id: str, query: str, grounded: list[dict], candidate
 
     tid = _topic_id(thread_id, query)
     _upsert_node(conn, tid, thread_id, label=query[:60], kind="topic",
-                 domain=topic_domain, work_id=None, url=None)
+                 domain=topic_domain, work_id=None, url=None, user_id=user_id)
 
     work_domains: list[tuple[str, str]] = []
     for g in grounded:
@@ -61,14 +62,16 @@ def write_turn(conn, thread_id: str, query: str, grounded: list[dict], candidate
             continue
         node_id = f"{thread_id}:{wid}"  # thread-scoped node; work_id column keeps the raw OpenAlex id
         _upsert_node(conn, node_id, thread_id, label=(c.get("title") or wid)[:60], kind="work",
-                     domain=c.get("domain") or "unknown", work_id=wid, url=c.get("url"))
-        _upsert_edge(conn, tid, node_id, "query_work", thread_id, {"grounds": (g.get("text") or "")[:200]})
+                     domain=c.get("domain") or "unknown", work_id=wid, url=c.get("url"), user_id=user_id)
+        _upsert_edge(conn, tid, node_id, "query_work", thread_id, {"grounds": (g.get("text") or "")[:200]},
+                     user_id=user_id)
         work_domains.append((node_id, c.get("domain") or "unknown"))
 
     for i in range(len(work_domains)):
         for j in range(i + 1, len(work_domains)):
             if work_domains[i][1] != work_domains[j][1]:
-                _upsert_edge(conn, work_domains[i][0], work_domains[j][0], "cross_domain", thread_id, {})
+                _upsert_edge(conn, work_domains[i][0], work_domains[j][0], "cross_domain", thread_id, {},
+                             user_id=user_id)
                 conn.commit()
                 return tid
 

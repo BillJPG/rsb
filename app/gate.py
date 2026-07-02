@@ -12,7 +12,7 @@ Lanes: A = lookup / enumerate / impact-survey; B = compare / design / how-to; C 
 Query: __QUERY__"""
 
 
-def classify(conn, query: str, complete) -> dict:
+def classify(conn, query: str, complete, user_id: str = "local") -> dict:
     lane, operator, conf = "C", "mechanism", 0.0
     try:
         raw = complete(
@@ -28,8 +28,9 @@ def classify(conn, query: str, complete) -> dict:
     except Exception:  # noqa: BLE001 — coarse accuracy is acceptable; never fail the turn on the gate
         pass
     conn.execute(
-        "INSERT INTO query_log(id,query,lane,operator,confidence,ts) VALUES(?,?,?,?,?,?)",
-        (str(uuid.uuid4()), query, lane, operator, conf, datetime.now(timezone.utc).isoformat()),
+        "INSERT INTO query_log(id,query,lane,operator,confidence,ts,user_id) VALUES(?,?,?,?,?,?,?)",
+        (str(uuid.uuid4()), query, lane, operator, conf,
+         datetime.now(timezone.utc).isoformat(), user_id),
     )
     conn.commit()
     return {"lane": lane, "operator": operator, "confidence": conf}
