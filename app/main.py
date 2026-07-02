@@ -1,10 +1,11 @@
 import json
+from typing import Literal
 
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from . import db, kg, pipeline, stream, trace
+from . import db, feedback, kg, pipeline, stream, trace
 from .config import PROVIDERS, settings
 
 app = FastAPI(title="RSB M0")
@@ -141,5 +142,34 @@ def admin_latency():
     c = _db()
     try:
         return trace.stage_latencies(c)
+    finally:
+        c.close()
+
+
+class FeedbackIn(BaseModel):
+    pair_hash: str
+    surfaced_in: Literal["laneC", "laneB", "laneA_optin", "push"]
+    mode: str | None = None
+    surprising: bool | None = None
+    useful: bool | None = None
+    dismissed: bool = False
+    note: str | None = None
+    user_id: str = "local"
+
+
+@app.post("/feedback")
+def post_feedback(inp: FeedbackIn):
+    c = _db()
+    try:
+        return {"id": feedback.add(c, **inp.model_dump())}
+    finally:
+        c.close()
+
+
+@app.get("/feedback/rates")
+def feedback_rates(group_by: str = "surfaced_in,mode"):
+    c = _db()
+    try:
+        return {"rates": feedback.rates(c, tuple(group_by.split(",")))}
     finally:
         c.close()
