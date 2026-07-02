@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,6 +29,9 @@ class Settings(BaseSettings):
     tavily_timeout: float = 20.0
 
     retrieve_k: int = 8
+
+    # B12 — 'off' | 'record' | 'replay'. In replay the retrieval clients NEVER hit the network.
+    fixture_mode: str = Field("off", validation_alias="RSB_FIXTURE_MODE")
 
 
 settings = Settings()

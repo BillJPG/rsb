@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 import httpx
 
+from . import fixtures
 from .config import settings
 
 
@@ -67,11 +68,10 @@ def _cache_put(conn, query: str, results: list[dict]) -> None:
 
 def search(query: str, k: int, conn=None) -> list[dict]:
     """Grounded retrieval: OpenAlex works with a work_id + domain, cached per query for the stage."""
-    if not settings.openalex_api_key:
-        raise RuntimeError("OPENALEX_API_KEY missing")
 
-    raw_results = _cache_get(conn, query)
-    if raw_results is None:
+    def do_fetch():
+        if not settings.openalex_api_key:
+            raise RuntimeError("OPENALEX_API_KEY missing")
         params = {"search": query, "per-page": k, "api_key": settings.openalex_api_key}
         if settings.openalex_mailto:
             params["mailto"] = settings.openalex_mailto
@@ -79,7 +79,11 @@ def search(query: str, k: int, conn=None) -> list[dict]:
             settings.openalex_base + "/works", params=params, timeout=settings.openalex_timeout
         )
         r.raise_for_status()
-        raw_results = r.json().get("results", [])
+        return r.json().get("results", [])
+
+    raw_results = _cache_get(conn, query)
+    if raw_results is None:
+        raw_results = fixtures.fetch(conn, "openalex", {"search": query, "per_page": k}, do_fetch)
         _cache_put(conn, query, raw_results)
 
     out = []
