@@ -89,3 +89,8 @@ def test_malformed_skeleton_shapes_raise_valueerror():
                            "role_bindings": {}, "operator": "cause", "goal": "explain"})
     with pytest.raises(ValueError):
         extractor.extract("q", lambda m, **kw: bad_type)
+    bad_args = json.dumps({"schema_tag": "cascade",
+                           "skeleton": [{"relation": "CAUSES", "args": "roleA, roleB"}],
+                           "role_bindings": {}, "operator": "cause", "goal": "explain"})
+    with pytest.raises(ValueError):
+        extractor.extract("q", lambda m, **kw: bad_args)

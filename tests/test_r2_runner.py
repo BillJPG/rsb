@@ -84,3 +84,18 @@ def test_negative_tier_error_counts_against_gate_not_as_silent_pass():
     rep = r2.run_suite(flaky)
     assert rep["tier2"]["false_match_rate"] > 0.0                # an unverifiable pair makes the gate REDDER, never greener
     assert any("error" in f for f in rep["tier2"]["failures"])   # and is recorded, not swallowed
+
+
+def test_paraphrase_other_majority_is_not_agreement():
+    good = _scripted_complete()
+
+    def complete(messages, **kw):
+        text = messages[-1]["content"]
+        for a, b in list(r2_data.TRUE_PAIRS) + list(r2_data.RANDOM_NEGATIVES) + list(r2_data.HARD_NEGATIVES):
+            if a in text or b in text:
+                return good(messages, **kw)
+        return _reply("definitely-not-a-real-schema", ["CAUSES"])  # paraphrases → "other"
+
+    rep = r2.run_suite(complete)
+    assert rep["paraphrase"]["tag_agreement"] == 0.0   # consistent "other" is instability, not stability
+    assert rep["passed"] is False

@@ -42,7 +42,7 @@ def _prompt(text: str) -> str:
         "then undergoes an abrupt, self-sustaining collapse or burnout once a limit is crossed — with "
         "no explicit repeated cycle — the schema is tipping-point (the threshold crossing IS the "
         "point), regardless of what drives the growth. Do not default such cases to lock-in, "
-        "oscillation, or a resource-depletion schema.\n"
+        "oscillation, tragedy-of-commons, or gamblers-ruin.\n"
         "- choose the schema of the mechanism the text is actually ABOUT; if no archetype genuinely "
         "fits its causal shape, answer \"other\" rather than snapping to the nearest-sounding label.\n\n"
         'Return ONLY JSON:\n'
@@ -89,7 +89,10 @@ def extract(text: str, complete, conn=None, user_id: str = "local") -> dict:
         rel = schemalib.normalize_relation(raw_rel)
         if rel == "OTHER_RELATION" and raw_rel.strip():  # absent field = model omission, not a library gap — only log real unknowns
             schemalib.log_gap(conn, "relation", raw_rel, context=text[:200], user_id=user_id)
-        args = [str(a) for a in (item.get("args") or [])]
+        raw_args = item.get("args") or []
+        if not isinstance(raw_args, list):
+            raise ValueError("malformed skeleton item: args must be a list")
+        args = [str(a) for a in raw_args]
         skeleton.append({"relation": rel, "args": args})
 
     rb = d.get("role_bindings")

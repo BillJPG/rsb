@@ -49,8 +49,8 @@ def run_suite(complete, conn=None) -> dict:
     t3 = _run_tier(r2_data.HARD_NEGATIVES, complete, conn, want_match=False)
 
     para = [e for e in (_safe_extract(p, complete, conn)[0] for p in r2_data.PARAPHRASES) if e]
-    tags = Counter(e["schema_tag"] for e in para)
-    majority, majority_n = (tags.most_common(1) or [("", 0)])[0]
+    tags = Counter(e["schema_tag"] for e in para if e["schema_tag"] not in ("", "other"))
+    majority, majority_n = (tags.most_common(1) or [("", 0)])[0]  # "other" is a non-answer, never stability
     agreement = majority_n / len(r2_data.PARAPHRASES)
     vecs = [structure.skeleton_vector(e["skeleton"]) for e in para]
     dists = [structure.distance(x, y) for x, y in combinations(vecs, 2)]
