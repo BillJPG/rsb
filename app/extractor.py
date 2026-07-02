@@ -40,9 +40,12 @@ def _conf(raw) -> dict:
     raw = raw if isinstance(raw, dict) else {}
     for f in _CONF_FIELDS:
         try:
-            out[f] = min(1.0, max(0.0, float(raw.get(f))))
+            v = float(raw.get(f))
         except (TypeError, ValueError):
-            out[f] = 0.0  # missing/invalid confidence is 0.0 — never fabricated
+            v = 0.0
+        if v != v:  # NaN — explicit, not an accident of max/min ordering
+            v = 0.0
+        out[f] = min(1.0, max(0.0, v))
     return out
 
 
@@ -52,16 +55,21 @@ def extract(text: str, complete, conn=None, user_id: str = "local") -> dict:
 
     raw_tag = str(d.get("schema_tag", ""))
     tag = schemalib.normalize_schema_tag(raw_tag)
-    if tag == "other" and raw_tag.strip():
+    if tag == "other" and raw_tag.strip():  # absent field = model omission, not a library gap — only log real unknowns
         schemalib.log_gap(conn, "schema", raw_tag, context=text[:200], user_id=user_id)
 
+    skel_raw = d.get("skeleton") or []
+    if not isinstance(skel_raw, list):
+        raise ValueError(f"malformed skeleton: expected list, got {type(skel_raw).__name__}")
     skeleton = []
-    for item in d.get("skeleton") or []:
-        raw_rel = str((item or {}).get("relation", ""))
+    for item in skel_raw:
+        if not isinstance(item, dict):
+            raise ValueError("malformed skeleton item: expected object")
+        raw_rel = str(item.get("relation", ""))
         rel = schemalib.normalize_relation(raw_rel)
-        if rel == "OTHER_RELATION" and raw_rel.strip():
+        if rel == "OTHER_RELATION" and raw_rel.strip():  # absent field = model omission, not a library gap — only log real unknowns
             schemalib.log_gap(conn, "relation", raw_rel, context=text[:200], user_id=user_id)
-        args = [str(a) for a in ((item or {}).get("args") or [])]
+        args = [str(a) for a in (item.get("args") or [])]
         skeleton.append({"relation": rel, "args": args})
 
     rb = d.get("role_bindings")

@@ -78,3 +78,14 @@ def test_prompt_carries_library_and_vocabulary():
         if pred != "OTHER_RELATION":
             assert pred in p
     assert "general enough to cross domains" in p                    # abstraction control present
+
+
+def test_malformed_skeleton_shapes_raise_valueerror():
+    bad_list = json.dumps({"schema_tag": "cascade", "skeleton": ["CAUSES"],
+                           "role_bindings": {}, "operator": "cause", "goal": "explain"})
+    with pytest.raises(ValueError):
+        extractor.extract("q", lambda m, **kw: bad_list)
+    bad_type = json.dumps({"schema_tag": "cascade", "skeleton": {"relation": "CAUSES"},
+                           "role_bindings": {}, "operator": "cause", "goal": "explain"})
+    with pytest.raises(ValueError):
+        extractor.extract("q", lambda m, **kw: bad_type)
