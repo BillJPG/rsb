@@ -13,6 +13,15 @@ class Settings(BaseSettings):
     default_provider: str = "ollama"
     default_model: str = "qwen3.5:9b"
     llm_timeout: float = 120.0
+    # hard generation cap — no RSB call legitimately needs more; bounds pathological decode loops
+    # (qwen3.5:27b deterministically enters an unbounded decode on certain extraction prompts and
+    # runs until the HTTP timeout without this)
+    llm_num_predict: int = 2048
+
+    # B1 extraction model — R2-gate-passing model. qwen3.5:9b hit a tier1 archetype-discrimination
+    # ceiling (real ~0.60); qwen3.5:27b clears the gate. See OPEN_QUESTIONS.md resolved row.
+    extract_provider: str = "ollama"
+    extract_model: str = "qwen3.5:27b"
 
     # provider keys — only needed when that provider is selected in the UI
     anthropic_api_key: str = ""

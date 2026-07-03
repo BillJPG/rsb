@@ -1,6 +1,7 @@
 """R2 CI gate: run the three-tier extractor validation against a REAL model, write a JSON report.
 
-Usage: .venv/bin/python scripts/r2_suite.py [--provider ollama] [--model qwen3.5:9b]
+Usage: .venv/bin/python scripts/r2_suite.py [--provider ollama] [--model qwen3.5:27b]
+(defaults come from Settings.extract_provider/extract_model, app/config.py)
 Exit 0 = all thresholds met; exit 1 = red (blocks merges to B3 routing / B8 push per spec).
 """
 import argparse
@@ -13,12 +14,13 @@ from datetime import datetime, timezone
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from app import llm, r2  # noqa: E402
+from app.config import settings  # noqa: E402
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--provider", default="ollama")
-    ap.add_argument("--model", default="qwen3.5:9b")
+    ap.add_argument("--provider", default=settings.extract_provider)
+    ap.add_argument("--model", default=settings.extract_model)
     args = ap.parse_args()
 
     complete = functools.partial(llm.complete, provider=args.provider, model=args.model)

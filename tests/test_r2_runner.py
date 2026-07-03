@@ -57,13 +57,27 @@ def test_extraction_error_is_contained_and_recorded():
     assert rep["passed"] is (rep["tier1"]["pass_rate"] >= 0.80)
 
 
-def test_transport_error_is_contained_and_recorded():
+def test_transient_transport_error_is_retried_and_scores_normally():
     calls = {"n": 0}
     good = _scripted_complete()
 
     def flaky(messages, **kw):
         calls["n"] += 1
-        if calls["n"] == 1:  # first tier1 call: model cold / Ollama hiccup
+        if calls["n"] <= 2:  # first attempt + one retry time out; the 2nd retry (3rd attempt) lands
+            raise httpx.ReadTimeout("t")
+        return good(messages, **kw)
+
+    rep = r2.run_suite(flaky)
+    assert rep["tier1"]["pass_rate"] == 1.0    # transient timeout is infra noise, not a data point
+    assert not rep["tier1"]["failures"]
+
+
+def test_persistent_transport_error_is_contained_and_recorded():
+    good = _scripted_complete()
+    bad_text = r2_data.TRUE_PAIRS[0][0]  # this one side times out on all 3 attempts
+
+    def flaky(messages, **kw):
+        if bad_text in messages[-1]["content"]:  # every attempt for this side fails
             raise httpx.ReadTimeout("t")
         return good(messages, **kw)
 

@@ -28,7 +28,8 @@ def complete(
         base = p["base_url"].rstrip("/")
         if base.endswith("/v1"):
             base = base[: -len("/v1")].rstrip("/")
-        options: dict = {"num_ctx": 8192}
+        # num_predict: hard generation cap — bounds pathological decode loops (see config)
+        options: dict = {"num_ctx": 8192, "num_predict": settings.llm_num_predict}
         if temperature is not None:
             options["temperature"] = temperature
         body: dict = {"model": model, "messages": messages, "think": False, "stream": False, "options": options}

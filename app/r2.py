@@ -13,10 +13,19 @@ THRESHOLDS = {"tier1_min": 0.80, "tier2_max": 0.10, "tier3_max": 0.10, "paraphra
 
 
 def _safe_extract(text, complete, conn):
-    try:
-        return extractor.extract(text, complete, conn=conn), None
-    except (ValueError, httpx.HTTPError) as e:  # a garbage reply or transport error is a data point, not a crash
-        return None, str(e)
+    # Up to 2 bounded retries for transport errors ONLY (3 attempts total) — infra hardening, not
+    # gate tuning. Timeouts persist on a loaded box even at generous LLM_TIMEOUT, and 27b has known
+    # slow-generation prompts (circuit/hydraulic) that one retry couldn't absorb. A garbage reply
+    # (ValueError) is a data point, never retried.
+    last_err = None
+    for _ in range(3):
+        try:
+            return extractor.extract(text, complete, conn=conn), None
+        except httpx.HTTPError as e:
+            last_err = str(e)
+        except ValueError as e:
+            return None, str(e)
+    return None, last_err
 
 
 def _run_tier(pairs, complete, conn, want_match: bool) -> dict:
@@ -68,5 +77,6 @@ def run_suite(complete, conn=None) -> dict:
         and paraphrase["tag_agreement"] >= THRESHOLDS["paraphrase_min"]
     )
     return {"schema_lib_version": schemalib.SCHEMA_LIB_VERSION, "same_band": structure.SAME_BAND,
+            "tag_confirm_band": structure.TAG_CONFIRM_BAND,
             "tier1": tier1, "tier2": tier2, "tier3": tier3, "paraphrase": paraphrase,
             "thresholds": THRESHOLDS, "passed": passed}

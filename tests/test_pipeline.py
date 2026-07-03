@@ -24,6 +24,32 @@ def test_extract_json_repairs_truncation():
     assert extract_json('```json\n{"a":1}\n```')["a"] == 1
     assert extract_json('sure!\n{"grounded":[],"ungrounded":[],"trailing_question":"z')["trailing_question"] == "z"
 
+
+def test_ollama_native_body_carries_generation_cap(monkeypatch):
+    # num_predict must land in every ollama-native request — the cap that bounds pathological
+    # decode loops (a degenerate generation otherwise runs until the HTTP timeout)
+    import httpx
+
+    from app import llm
+    from app.config import settings
+
+    captured = {}
+
+    class _Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "ok"}}
+
+    def fake_post(url, json=None, timeout=None, **kw):
+        captured["body"] = json
+        return _Resp()
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    assert llm.complete([{"role": "user", "content": "hi"}], provider="ollama", model="qwen3.5:27b") == "ok"
+    assert captured["body"]["options"]["num_predict"] == settings.llm_num_predict
+
 _CANDS = [
     {"source": "openalex", "work_id": "W1", "title": "Kelly criterion", "snippet": "growth-optimal bet sizing",
      "url": "https://doi/kelly", "domain": "finance", "year": 1956, "authors": [{"name": "John L. Kelly"}]},
