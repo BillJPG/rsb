@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # clarify chips offered when extractor operator/goal confidence is below this
     clarify_conf_threshold: float = 0.5
 
+    # B3 — systematicity threshold for Lane-B garnish gate + bridge ranking (tuned later by eval)
+    systematicity_threshold: float = 0.5
+
     # provider keys — only needed when that provider is selected in the UI
     anthropic_api_key: str = ""
     openai_api_key: str = ""
