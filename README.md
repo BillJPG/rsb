@@ -70,3 +70,28 @@ is the next phase.
   blocked). Live pytest form: `pytest -m r2`. Report: `reports/r2_report.json`.
 - **R3 model-ceiling:** `scripts/r3_ceiling.py generate` → blinded `reports/r3_rating_sheet.md`;
   rate, save `reports/r3_ratings.json`, then `scripts/r3_ceiling.py score --ratings …`.
+
+## v2 pipeline spine (Phase 3a)
+
+**Pipeline order:** `gate → extract → retrieve → synthesize → kg_write`
+
+- **Gate (B0):** Initial tag + operator/goal extraction from query text. Returns `structured_tag`, canonical operator/goal
+  for fallback (if downstream extraction fails), and per-field confidence.
+- **Extract (B1):** Full extractor node with precedence-driven schema selection and multi-pass disagreement resolution.
+  Extraction failure surfaces gracefully in trace (never 500) with SSE `extracted` label marking source (gate vs node).
+- **Retrieve (B4):** OpenAlex + Tavily retrieval blended per candidate + relevance filtering.
+- **Synthesize (B5):** Grounded/ungrounded split enforced; two modes (John/Joe); streaming parity across `/chat` + `/chat/stream`.
+- **KG Write (B13):** Persist candidates, edges, feedback mappings to SQLite.
+
+**Lane routing (Phase 3a):**
+- **Lane A (suppress+opt-in):** High-confidence extractions → synthesis skips ungrounded analogies unless `opt_in_analogy=true`.
+- **Low-conf→B:** Lower-confidence extractions route to Lane B (full synthesis, ungrounded included).
+
+**Chat parameters:**
+- `operator`, `goal` — override gate extraction (applied BEFORE pipeline begins; fallback if downstream extraction fails).
+- `opt_in_analogy` — Lane A only; allow ungrounded analogies in synthesis (default: false for high-conf).
+- Both `/chat` and `/chat/stream` paths support these parameters.
+
+**Extraction model config:**
+- `extract_provider`, `extract_model` — env or /chat param; default `extract_model=qwen3.5:27b` (per R2 gate).
+  Latency ≈10–200s/call; runs once per turn.
