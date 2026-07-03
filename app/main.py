@@ -31,6 +31,9 @@ class ChatIn(BaseModel):
     model: str | None = None
     thread_id: str | None = None
     user_id: str = "local"
+    operator: str | None = None
+    goal: str | None = None
+    opt_in_analogy: bool = False
 
 
 @app.get("/health")
@@ -64,6 +67,7 @@ def chat(inp: ChatIn):
         return pipeline.run_turn(
             c, query=inp.query, mode=inp.mode, provider=provider, model=model,
             thread_id=inp.thread_id, user_id=inp.user_id,
+            operator=inp.operator, goal=inp.goal, opt_in_analogy=inp.opt_in_analogy,
         )
     finally:
         c.close()

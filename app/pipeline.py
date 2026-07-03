@@ -54,6 +54,7 @@ class TurnState(TypedDict, total=False):
     query_id: str
     operator_override: Any
     goal_override: Any
+    opt_in_analogy: bool
 
 
 def _gate(s: TurnState) -> dict:
@@ -76,6 +77,10 @@ def _extract(s: TurnState) -> dict:
             box["output"] = {"skipped": True}
             return {"extraction": None}
         box["output"] = {k: ext[k] for k in ("schema_tag", "skeleton", "operator", "goal", "confidence")}
+
+    # Apply overrides: user's chip answer wins
+    if s.get("goal_override"):
+        ext = {**ext, "goal": s["goal_override"]}  # user's chip answer wins
 
     upd: dict = {"extraction": ext}
     if s.get("operator_override"):
@@ -104,9 +109,12 @@ def _retrieve(s: TurnState) -> dict:
 def _synthesize(s: TurnState) -> dict:
     with trace.span(s["conn"], s["trace_id"], "synthesize", user_id=s["user_id"],
                     inp={"query": s["query"], "mode": s["mode"]}) as box:
-        out = synth.synthesize(s["query"], s["mode"], s["candidates"], s["deps"].complete)
+        # Lane A suppresses analogies unless user opted in
+        allow_analogy = not (s.get("lane") == "A" and not s.get("opt_in_analogy"))
+        out = synth.synthesize(s["query"], s["mode"], s["candidates"], s["deps"].complete,
+                               allow_analogy=allow_analogy)
         box["output"] = {"n_grounded": len(out["grounded"]), "n_ungrounded": len(out["ungrounded"]),
-                         "trailing_question": out["trailing_question"]}
+                         "trailing_question": out["trailing_question"], "allow_analogy": allow_analogy}
     return out
 
 
@@ -172,12 +180,14 @@ def run_turn(
 
     out = APP.invoke({"conn": conn, "deps": deps, "query": query, "mode": mode, "thread_id": thread_id,
                       "trace_id": trace_id, "user_id": user_id,
-                      "operator_override": operator, "goal_override": goal})
+                      "operator_override": operator, "goal_override": goal, "opt_in_analogy": opt_in_analogy})
 
     grounded = out.get("grounded", [])
     ungrounded = out.get("ungrounded", [])
     tq = out.get("trailing_question")
     lane, operator, conf = out.get("lane"), out.get("operator"), out.get("confidence")
+    # analogy_opt_in is True when Lane A suppressed analogies (offers the opt-in affordance)
+    analogy_opt_in = lane == "A" and not opt_in_analogy
 
     mid = str(uuid.uuid4())
     conn.execute(
@@ -215,4 +225,5 @@ def run_turn(
         "trace_id": trace_id,
         "extraction": ext_summary,
         "clarify": clarify,
+        "analogy_opt_in": analogy_opt_in,
     }

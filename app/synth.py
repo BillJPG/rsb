@@ -5,13 +5,21 @@ from . import citation, llm
 # that ignores the instruction still cannot land an analogy in `grounded` (see _clean_grounded), and
 # the trailing-question termination is forced per mode below, not trusted to the model.
 
-_SYS = (
+_SYS_CORE = (
     "You are RSB, a discovery research assistant that extends the user's thinking surface. "
     "Separate GROUNDED claims — each backed by an OpenAlex work_id from SOURCES — from UNGROUNDED "
     "claims (cross-domain analogies, or web-only facts). Never state an analogy as established fact. "
+)
+
+_SYS_ANALOGY_NUDGE = (
     "Always offer at least one cross-domain analogy in ungrounded — a structural rhyme from a DIFFERENT "
     "field than the query (e.g. ecology, physics, epidemiology). The analogy is the point of the tool, "
     "but it is a hypothesis to test, never a fact."
+)
+
+_NO_ANALOGY = (
+    "LANE A — plain lookup: do NOT include any cross-domain analogy. Answer directly from the "
+    "sources; UNGROUNDED may contain web-only claims (kind='web') ONLY."
 )
 
 _JOHN = (
@@ -67,28 +75,33 @@ def _clean_grounded(items, candidates: list[dict]) -> list[dict]:
     return out
 
 
-def _clean_ungrounded(items) -> list[dict]:
+def _clean_ungrounded(items, allow_analogy: bool = True) -> list[dict]:
     out = []
     for it in items or []:
         text = str((it or {}).get("text", "")).strip()
         if not text:
             continue
         kind = (it or {}).get("kind", "analogy")
+        # Fix A: drop analogies in code when not allowed (prompt-proof enforcement)
+        if kind == "analogy" and not allow_analogy:
+            continue
         out.append({"text": text, "kind": "web" if kind == "web" else "analogy"})
     return out
 
 
-def synthesize(query: str, mode: str, candidates: list[dict], complete) -> dict:
+def synthesize(query: str, mode: str, candidates: list[dict], complete, allow_analogy: bool = True) -> dict:
     is_joe = mode == "joe"
     mode_line = _JOE if is_joe else _JOHN
-    msg = f"{_SYS}\n\n{mode_line}\n\nQUERY: {query}\n\nSOURCES:\n{_fmt_sources(candidates)}\n\n{_FMT}"
+    # Compose system prompt: core + (analogy nudge or no-analogy instruction)
+    sys_text = _SYS_CORE + ("\n" + _SYS_ANALOGY_NUDGE if allow_analogy else "\n" + _NO_ANALOGY)
+    msg = f"{sys_text}\n\n{mode_line}\n\nQUERY: {query}\n\nSOURCES:\n{_fmt_sources(candidates)}\n\n{_FMT}"
 
     grounded, ungrounded, tq = [], [], None
     try:
         raw = complete([{"role": "user", "content": msg}], temperature=0.3)
         d = llm.extract_json(raw)
         grounded = _clean_grounded(d.get("grounded"), candidates)
-        ungrounded = _clean_ungrounded(d.get("ungrounded"))
+        ungrounded = _clean_ungrounded(d.get("ungrounded"), allow_analogy=allow_analogy)
         tq = d.get("trailing_question")
     except Exception:  # noqa: BLE001 — a flaky reply degrades to an empty split, never a 500
         pass
