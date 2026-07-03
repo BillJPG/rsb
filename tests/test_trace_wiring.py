@@ -54,4 +54,4 @@ def test_stream_turn_emits_trace_id_and_persists_stages():
     tid = done["payload"]["trace_id"]
     assert tid
     stages = [s["stage"] for s in trace.get_trace(c, tid)]
-    assert stages == ["gate", "retrieve", "synthesize", "kg_write"]
+    assert stages == ["gate", "extract", "retrieve", "synthesize", "kg_write"]

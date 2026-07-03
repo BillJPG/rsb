@@ -85,6 +85,7 @@ def chat_stream(inp: ChatIn):
             yield from stream.stream_turn(
                 c, query=inp.query, mode=inp.mode, provider=provider, model=model,
                 thread_id=inp.thread_id, user_id=inp.user_id,
+                operator=inp.operator, goal=inp.goal, opt_in_analogy=inp.opt_in_analogy,
             )
         except Exception as e:  # noqa: BLE001 — surface as an SSE error event, don't drop the stream
             yield f"data: {json.dumps({'event': 'error', 'message': str(e)})}\n\n"
