@@ -1,11 +1,11 @@
 import json
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from . import db, feedback, kg, pipeline, stream, trace
+from . import db, feedback, kg, pipeline, stream, trace, turn
 from .config import PROVIDERS, settings
 
 app = FastAPI(title="RSB M0")
@@ -69,6 +69,28 @@ def chat(inp: ChatIn):
             thread_id=inp.thread_id, user_id=inp.user_id,
             operator=inp.operator, goal=inp.goal, opt_in_analogy=inp.opt_in_analogy,
         )
+    finally:
+        c.close()
+
+
+class RegenerateIn(BaseModel):
+    message_id: str
+    mode: str
+    user_id: str = "local"
+
+
+@app.post("/chat/regenerate")
+def chat_regenerate(inp: RegenerateIn):
+    """Task 7: re-render an existing assistant turn in the other mode from cached trace state.
+
+    Synthesis-only (grounded pass + bridge pass) — no new retrieval, no new extraction. 404s when
+    the message/trace/cached stages required to rebuild the turn aren't there.
+    """
+    c = _db()
+    try:
+        return turn.regenerate(c, message_id=inp.message_id, mode=inp.mode, user_id=inp.user_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
     finally:
         c.close()
 

@@ -119,7 +119,10 @@ def run(
             fixb_out = {"kept": len(kept), "dropped": len(dropped)}
         box["output"] = {"n_candidates": len(cands),
                          "work_ids": [c.get("work_id") for c in cands if c.get("work_id")],
-                         "fixb": fixb_out}
+                         "fixb": fixb_out,
+                         # B5 regenerate seam (Task 7): the full candidate set, so regenerate-in-
+                         # other-mode can rebuild the grounded pass without a second retrieval call.
+                         "candidates": cands}
     ng = sum(1 for c in cands if c.get("work_id"))
     _emit({"event": "stage", "stage": "retrieved", "label": f"{len(cands)} sources · {ng} grounded",
            "n": len(cands)})
@@ -172,7 +175,10 @@ def run(
     elif extraction is None:
         ext_out = {"skipped": True}
     else:
-        ext_out = {k: extraction[k] for k in ("schema_tag", "skeleton", "operator", "goal", "confidence")}
+        # role_bindings included (Task 7): the bridge pass needs schema_tag/skeleton/role_bindings/
+        # operator/goal to reconstruct `extraction` from the trace alone during regenerate.
+        ext_out = {k: extraction[k] for k in
+                  ("schema_tag", "skeleton", "role_bindings", "operator", "goal", "confidence")}
     # written from the MAIN thread with the WORKER's measured latency (not a join-wait span)
     trace.record(conn, trace_id, "extract", user_id=user_id, input_digest=trace.digest(query),
                  output=ext_out, model=f"{settings.extract_provider}:{settings.extract_model}",
@@ -255,8 +261,12 @@ def run(
                         tq, followups = bp["trailing_question"], bp["related_followups"]
                         if bridge is None and note_on_fail:
                             bridge_note = _BRIDGE_INCOMPLETE
+                        # reframed_query + frame_cands included (Task 7): regenerate reuses these
+                        # routing artifacts verbatim so it never re-calls router.route/reframe or
+                        # retrieve.frame_candidates — only bridge_pass (the LLM synthesis) re-runs.
                         box["output"] = {"far_domain": far_domain, "systematicity": score,
-                                         "bridge": bool(bridge)}
+                                         "bridge": bool(bridge), "reframed_query": reframed_query,
+                                         "frame_cands": frame_cands}
                 except Exception as e:  # noqa: BLE001 — an incomplete bridge is honest, never fabricated
                     log.warning("bridge phase failed: %s", e)
                     box["output"] = {"error": str(e)}
@@ -331,3 +341,147 @@ def run(
     }
     _emit({"event": "done", "payload": result})
     return result
+
+
+def regenerate(conn, *, message_id: str, mode: str, user_id: str = "local", deps=None) -> dict:
+    """Task 7 (spec B11): re-render an existing turn in the OTHER mode from cached trace state.
+
+    Loads the target assistant message -> trace_id, then rebuilds `extraction` and the retrieval
+    candidate set purely from the `extract`/`retrieve` trace spans (Task 7 extended both to carry
+    everything needed). Only the LLM synthesis re-runs: the grounded pass (Phase A) and, if the
+    original turn produced a reusable bridge attempt, the bridge pass (Phase B) — reusing its cached
+    far_domain/reframed_query/frame_cands/systematicity rather than re-routing. `deps.retrieve` and
+    `deps.extract` are NEVER called here — there is nothing left for them to do; a caller that wires
+    poisoned stubs for them structurally proves that by construction.
+
+    Raises ValueError (-> 404 at the endpoint) when the message, its trace, or the required cached
+    stages don't exist.
+    """
+    if deps is None:
+        from .pipeline import default_deps
+        deps = default_deps(settings.default_provider, settings.default_model)
+
+    row = conn.execute(
+        "SELECT thread_id, trace_id, lane, operator, confidence, provider, model, created_at "
+        "FROM message WHERE id=? AND role='assistant'",
+        (message_id,),
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"assistant message not found: {message_id}")
+    thread_id, trace_id = row["thread_id"], row["trace_id"]
+    if not trace_id:
+        raise ValueError(f"message has no trace to regenerate from: {message_id}")
+
+    # the query text lives on the preceding user turn (assistant rows store split fields, not
+    # `content`) — nearest user message at-or-before this assistant message in the same thread.
+    qrow = conn.execute(
+        "SELECT content FROM message WHERE thread_id=? AND role='user' AND created_at<=? "
+        "ORDER BY created_at DESC LIMIT 1",
+        (thread_id, row["created_at"]),
+    ).fetchone()
+    if qrow is None or not qrow["content"]:
+        raise ValueError(f"no source query found for message: {message_id}")
+    query = qrow["content"]
+
+    stages = {s["stage"]: s for s in trace.get_trace(conn, trace_id)}
+    retrieve_stage = stages.get("retrieve")
+    extract_stage = stages.get("extract")
+    if retrieve_stage is None or extract_stage is None:
+        raise ValueError(f"trace missing retrieve/extract stages for message: {message_id}")
+
+    cands = (retrieve_stage["output"] or {}).get("candidates")
+    if cands is None:
+        raise ValueError(f"retrieve trace has no cached candidates for message: {message_id}")
+
+    ext_out = extract_stage["output"] or {}
+    extraction = None
+    if all(k in ext_out for k in ("schema_tag", "skeleton", "role_bindings", "operator", "goal")):
+        extraction = {k: ext_out[k] for k in
+                      ("schema_tag", "skeleton", "role_bindings", "operator", "goal")}
+        extraction["confidence"] = ext_out.get("confidence") or {}
+
+    # ---- synthesize: PHASE A, re-run fresh (non-streaming — regenerate is a full re-render) -------
+    numbered = synth.number_candidates(cands)
+    messages = synth.build_grounded_messages(query, numbered)
+    prose = deps.complete(messages, temperature=0.3)
+    parsed = synth.parse_grounded(prose, numbered)
+    cleaned = validator.clean(parsed, conn=conn, user_id=user_id)   # integrity still enforced
+    grounded = cleaned["grounded"]
+    citations = cleaned["citations"]
+
+    # ---- bridge: PHASE B, reusing cached routing artifacts (NO router.route/reframe, NO retrieval) -
+    bridge = None
+    bridge_note = None
+    ungrounded: list[dict] = []
+    tq = None
+    followups = None
+
+    bridge_stage = stages.get("bridge")
+    if bridge_stage is not None and extraction is not None:
+        b_out = bridge_stage["output"] or {}
+        far_domain = b_out.get("far_domain")
+        reframed_query = b_out.get("reframed_query")
+        frame_cands = b_out.get("frame_cands")
+        # only reusable when the original bridge stage actually attempted synth.bridge_pass (not a
+        # lane-B systematicity drop, an extraction skip, or a routing exception) — those cached
+        # "no attempt" outcomes are structural to the query, not the mode, so they hold unchanged.
+        if far_domain and reframed_query is not None and frame_cands is not None:
+            score = b_out.get("systematicity", 0.0)
+            bp = synth.bridge_pass(query, mode, extraction, far_domain, reframed_query,
+                                   cands, frame_cands, deps.complete, score,
+                                   conn=conn, user_id=user_id)
+            bridge, ungrounded = bp["bridge"], bp["ungrounded"]
+            tq, followups = bp["trailing_question"], bp["related_followups"]
+            if bridge is None:
+                bridge_note = _BRIDGE_INCOMPLETE
+
+    # termination + follow-ups fallback — identical rule to run()'s no-bridge path.
+    if followups is None:
+        tq = synth._JOE_FALLBACK_TQ if mode == "joe" else None
+        followups = list(synth._GENERIC_FOLLOWUPS)
+
+    # ---- persist the new assistant message: SAME thread_id + trace_id, requested mode -------------
+    mid = str(uuid.uuid4())
+    conn.execute(
+        "INSERT INTO message(id,thread_id,role,content,grounded_json,ungrounded_json,"
+        "trailing_question,mode,lane,operator,confidence,trace_id,provider,model,created_at,user_id) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (mid, thread_id, "assistant", None,
+         json.dumps({"segments": grounded, "citations": citations}, default=str),
+         json.dumps(ungrounded, default=str),
+         tq, mode, row["lane"], row["operator"], row["confidence"], trace_id,
+         row["provider"], row["model"], _now(), user_id),
+    )
+    conn.commit()
+
+    ext_summary = None
+    clarify = None
+    if extraction:
+        ext_summary = {"schema_tag": extraction["schema_tag"], "operator": row["operator"],
+                       "goal": extraction["goal"]}
+        cc = extraction.get("confidence") or {}
+        if (cc.get("operator", 1.0) < settings.clarify_conf_threshold
+                or cc.get("goal", 1.0) < settings.clarify_conf_threshold):
+            clarify = {"operator_options": list(extractor.OPERATORS),
+                       "goal_options": list(extractor.GOALS)}
+
+    return {
+        "thread_id": thread_id,
+        "message_id": mid,
+        "mode": mode,
+        "lane": row["lane"],
+        "operator": row["operator"],
+        "confidence": row["confidence"],
+        "grounded": grounded,
+        "citations": citations,
+        "ungrounded": ungrounded,
+        "bridge": bridge,
+        "bridge_note": bridge_note,
+        "trailing_question": tq,
+        "related_followups": followups,
+        "graph": kg.get_graph(conn, thread_id),
+        "trace_id": trace_id,
+        "extraction": ext_summary,
+        "clarify": clarify,
+        "analogy_opt_in": row["lane"] == "A",
+    }
