@@ -5,17 +5,23 @@ import httpx
 
 from .config import PROVIDERS, settings
 
-# Single LLM chokepoint. Every model call in RSB goes through complete(); nodes never POST directly.
+# Single LLM chokepoint. Every model call in RSB goes through chat() or complete(); nodes never POST directly.
 
 
-def complete(
+def chat(
     messages: list[dict],
     *,
     provider: str | None = None,
     model: str | None = None,
     temperature: float | None = None,
     timeout: float | None = None,
-) -> str:
+) -> dict:
+    """Call the LLM and return text + usage tokens. Returns {"text": str, "tokens_in": int|None, "tokens_out": int|None}.
+
+    - Ollama native: extracts tokens from prompt_eval_count / eval_count
+    - OpenAI-compat: extracts tokens from usage.prompt_tokens / usage.completion_tokens
+    - Missing counts return None (never fabricated).
+    """
     provider = provider or settings.default_provider
     p = PROVIDERS.get(provider) or PROVIDERS[settings.default_provider]
     model = model or (p["models"][0] if p["models"] else settings.default_model)
@@ -35,7 +41,12 @@ def complete(
         body: dict = {"model": model, "messages": messages, "think": False, "stream": False, "options": options}
         r = httpx.post(f"{base}/api/chat", json=body, timeout=tmo)
         r.raise_for_status()
-        return (r.json().get("message", {}).get("content") or "").strip()
+        resp = r.json()
+        return {
+            "text": (resp.get("message", {}).get("content") or "").strip(),
+            "tokens_in": resp.get("prompt_eval_count"),
+            "tokens_out": resp.get("eval_count"),
+        }
 
     # OpenAI-compatible path for cloud providers (anthropic/openai/google shims).
     headers = {}
@@ -49,7 +60,66 @@ def complete(
         p["base_url"].rstrip("/") + "/chat/completions", json=body, headers=headers, timeout=tmo
     )
     r.raise_for_status()
-    return (r.json()["choices"][0]["message"].get("content") or "").strip()
+    resp = r.json()
+    usage = resp.get("usage") or {}
+    return {
+        "text": (resp["choices"][0]["message"].get("content") or "").strip(),
+        "tokens_in": usage.get("prompt_tokens"),
+        "tokens_out": usage.get("completion_tokens"),
+    }
+
+
+def complete(
+    messages: list[dict],
+    *,
+    provider: str | None = None,
+    model: str | None = None,
+    temperature: float | None = None,
+    timeout: float | None = None,
+) -> str:
+    """Wrapper around chat() for backward compatibility. Returns just the text."""
+    return chat(messages, provider=provider, model=model, temperature=temperature, timeout=timeout)["text"]
+
+
+def stream_chat(
+    messages: list[dict],
+    *,
+    provider: str | None = None,
+    model: str | None = None,
+    temperature: float | None = None,
+    timeout: float | None = None,
+    usage_out: dict | None = None,
+):
+    """Yield text chunks from the ollama-native streaming endpoint; fill usage_out at the end.
+
+    ponytail: ollama-only — the demo streams via the local model; hosted streaming lands with a
+    hosted key (OPEN_QUESTIONS). Loud NotImplementedError, never a silent non-stream fallback.
+    """
+    provider = provider or settings.default_provider
+    p = PROVIDERS.get(provider) or PROVIDERS[settings.default_provider]
+    if p.get("kind") != "ollama_native":
+        raise NotImplementedError("stream_chat: ollama only this phase")
+    model = model or (p["models"][0] if p["models"] else settings.default_model)
+    base = p["base_url"].rstrip("/")
+    if base.endswith("/v1"):
+        base = base[: -len("/v1")].rstrip("/")
+    options: dict = {"num_ctx": 8192, "num_predict": settings.llm_num_predict}
+    if temperature is not None:
+        options["temperature"] = temperature
+    body = {"model": model, "messages": messages, "think": False, "stream": True, "options": options}
+    with httpx.stream("POST", f"{base}/api/chat", json=body,
+                      timeout=timeout or settings.llm_timeout) as r:
+        r.raise_for_status()
+        for line in r.iter_lines():
+            if not line:
+                continue
+            d = json.loads(line)
+            chunk = (d.get("message") or {}).get("content") or ""
+            if chunk:
+                yield chunk
+            if d.get("done") and usage_out is not None:
+                usage_out["tokens_in"] = d.get("prompt_eval_count")
+                usage_out["tokens_out"] = d.get("eval_count")
 
 
 def extract_json(text: str) -> dict:

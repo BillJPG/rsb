@@ -60,6 +60,7 @@ def span(conn, trace_id: str, stage: str, *, user_id: str = "local", inp=None, m
             conn, trace_id, stage, user_id=user_id,
             input_digest=digest(inp) if inp is not None else None,
             output=box.get("output"), model=model,
+            tokens_in=box.get("tokens_in"), tokens_out=box.get("tokens_out"),
             latency_ms=(time.perf_counter() - t0) * 1000.0,
         )
 
