@@ -5,9 +5,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, TypedDict
 
+import httpx
 from langgraph.graph import END, StateGraph
 
-from . import gate, kg, llm, retrieve, synth, trace
+from . import extractor, gate, kg, llm, retrieve, synth, trace
 from .config import settings
 
 
@@ -17,12 +18,19 @@ class Deps:
 
     retrieve: Callable[[str, int, Any], list[dict]]
     complete: Callable[..., str]
+    extract: Callable[[str, Any, str], dict] | None = None  # (text, conn, user_id) -> extraction
 
 
 def default_deps(provider: str, model: str) -> Deps:
+    extract_complete = functools.partial(
+        llm.complete, provider=settings.extract_provider,
+        model=settings.extract_model, timeout=settings.extract_timeout,
+    )
     return Deps(
         retrieve=retrieve.blend,
         complete=functools.partial(llm.complete, provider=provider, model=model),
+        extract=lambda text, conn, user_id: extractor.extract(
+            text, extract_complete, conn=conn, user_id=user_id),
     )
 
 
@@ -42,6 +50,10 @@ class TurnState(TypedDict, total=False):
     topic_id: str
     trace_id: str
     user_id: str
+    extraction: Any
+    query_id: str
+    operator_override: Any
+    goal_override: Any
 
 
 def _gate(s: TurnState) -> dict:
@@ -49,6 +61,36 @@ def _gate(s: TurnState) -> dict:
         out = gate.classify(s["conn"], s["query"], s["deps"].complete, user_id=s["user_id"])
         box["output"] = out
     return out
+
+
+def _extract(s: TurnState) -> dict:
+    with trace.span(s["conn"], s["trace_id"], "extract", user_id=s["user_id"], inp=s["query"],
+                    model=f"{settings.extract_provider}:{settings.extract_model}") as box:
+        try:
+            ext = s["deps"].extract(s["query"], s["conn"], s["user_id"]) if s["deps"].extract else None
+        except (ValueError, httpx.HTTPError) as e:
+            # log-and-surface: a failed extraction falls back to gate values, never kills the turn
+            box["output"] = {"error": str(e)}
+            return {"extraction": None}
+        if ext is None:
+            box["output"] = {"skipped": True}
+            return {"extraction": None}
+        box["output"] = {k: ext[k] for k in ("schema_tag", "skeleton", "operator", "goal", "confidence")}
+
+    upd: dict = {"extraction": ext}
+    if s.get("operator_override"):
+        upd["operator"] = s["operator_override"]          # user said so — beats both, logs nothing
+    elif ext["operator"] != s.get("operator"):
+        conn = s["conn"]
+        conn.execute(
+            "INSERT INTO operator_disagreement_log(id,user_id,query_id,gate_op,extractor_op,ts) "
+            "VALUES(?,?,?,?,?,?)",
+            (str(uuid.uuid4()), s["user_id"], s.get("query_id"), s.get("operator"),
+             ext["operator"], _now()),
+        )
+        conn.commit()
+        upd["operator"] = ext["operator"]                 # spec B1: extractor wins + log
+    return upd
 
 
 def _retrieve(s: TurnState) -> dict:
@@ -79,11 +121,13 @@ def _kg_write(s: TurnState) -> dict:
 def _build():
     g = StateGraph(TurnState)
     g.add_node("gate", _gate)
+    g.add_node("extract", _extract)
     g.add_node("retrieve", _retrieve)
     g.add_node("synthesize", _synthesize)
     g.add_node("kg_write", _kg_write)
     g.set_entry_point("gate")
-    g.add_edge("gate", "retrieve")
+    g.add_edge("gate", "extract")
+    g.add_edge("extract", "retrieve")
     g.add_edge("retrieve", "synthesize")
     g.add_edge("synthesize", "kg_write")
     g.add_edge("kg_write", END)
@@ -107,6 +151,9 @@ def run_turn(
     thread_id: str | None = None,
     deps: Deps | None = None,
     user_id: str = "local",
+    operator: str | None = None,
+    goal: str | None = None,
+    opt_in_analogy: bool = False,
 ) -> dict:
     deps = deps or default_deps(provider, model)
     trace_id = trace.new_trace_id()
@@ -124,7 +171,8 @@ def run_turn(
     conn.commit()
 
     out = APP.invoke({"conn": conn, "deps": deps, "query": query, "mode": mode, "thread_id": thread_id,
-                      "trace_id": trace_id, "user_id": user_id})
+                      "trace_id": trace_id, "user_id": user_id,
+                      "operator_override": operator, "goal_override": goal})
 
     grounded = out.get("grounded", [])
     ungrounded = out.get("ungrounded", [])
@@ -141,6 +189,18 @@ def run_turn(
     )
     conn.commit()
 
+    ext = out.get("extraction")
+    clarify = None
+    ext_summary = None
+    if ext:
+        ext_summary = {"schema_tag": ext["schema_tag"], "operator": out.get("operator"),
+                       "goal": ext["goal"]}
+        cc = ext["confidence"]
+        if (cc["operator"] < settings.clarify_conf_threshold
+                or cc["goal"] < settings.clarify_conf_threshold):
+            clarify = {"operator_options": list(extractor.OPERATORS),
+                       "goal_options": list(extractor.GOALS)}
+
     return {
         "thread_id": thread_id,
         "message_id": mid,
@@ -153,4 +213,6 @@ def run_turn(
         "trailing_question": tq,
         "graph": kg.get_graph(conn, thread_id),
         "trace_id": trace_id,
+        "extraction": ext_summary,
+        "clarify": clarify,
     }
