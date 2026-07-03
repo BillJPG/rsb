@@ -99,7 +99,8 @@ def stream_turn(conn, *, query, mode, provider, model, thread_id=None, deps=None
                          "trailing_question": out["trailing_question"], "allow_analogy": allow_analogy}
 
     with trace.span(conn, trace_id, "kg_write", user_id=user_id) as box:
-        topic_id = kg.write_turn(conn, thread_id, query, out["grounded"], cands, user_id=user_id)
+        topic_id = kg.write_turn(conn, thread_id, query, out["grounded"], cands, user_id=user_id,
+                                 extraction=extraction)
         box["output"] = {"topic_id": topic_id}
 
     mid = str(uuid.uuid4())

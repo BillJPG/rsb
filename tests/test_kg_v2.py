@@ -1,0 +1,56 @@
+"""B7: topic nodes carry schema_tag/skeleton/schema_lib_version; upsert stays idempotent."""
+import json
+
+from app import db, kg
+
+_CANDS = [{"source": "openalex", "work_id": "W1", "title": "T", "snippet": "s",
+           "url": "u", "domain": "finance", "year": 2000, "authors": []}]
+_GROUNDED = [{"text": "t", "work_id": "W1", "cite": "c", "url": "u", "domain": "finance"}]
+_EXT = {"schema_tag": "cascade", "skeleton": [{"relation": "CAUSES", "args": ["a", "b"]}],
+        "role_bindings": {}, "operator": "mechanism", "goal": "explain",
+        "confidence": {"operator": 0.9, "goal": 0.9}, "schema_lib_version": "1"}
+
+
+def _fresh():
+    c = db.connect(":memory:")
+    db.init_db(c)
+    return c
+
+
+def test_topic_node_carries_schema_fields():
+    c = _fresh()
+    kg.write_turn(c, "th1", "why do crashes cascade", _GROUNDED, _CANDS, extraction=_EXT)
+    g = kg.get_graph(c, "th1")
+    topic = [n for n in g["nodes"] if n["kind"] == "topic"][0]
+    assert topic["schema_tag"] == "cascade"
+    assert topic["schema_lib_version"] == "1"
+    assert json.loads(topic["skeleton_json"])[0]["relation"] == "CAUSES"
+
+
+def test_no_extraction_writes_null_fields_and_stays_idempotent():
+    c = _fresh()
+    kg.write_turn(c, "th1", "q", _GROUNDED, _CANDS, extraction=None)
+    topic = [n for n in kg.get_graph(c, "th1")["nodes"] if n["kind"] == "topic"][0]
+    assert topic["schema_tag"] is None
+    # re-run WITH an extraction: same node id, fields refreshed, no duplicates
+    kg.write_turn(c, "th1", "q", _GROUNDED, _CANDS, extraction=_EXT)
+    nodes = kg.get_graph(c, "th1")["nodes"]
+    topics = [n for n in nodes if n["kind"] == "topic"]
+    assert len(topics) == 1 and topics[0]["schema_tag"] == "cascade"
+
+
+def test_pipeline_passes_extraction_through():
+    from app.pipeline import Deps, run_turn
+
+    def stub_complete(messages, **kw):
+        if '"lane"' in messages[-1]["content"]:
+            return '{"lane":"C","operator":"mechanism","confidence":0.9}'
+        return ('{"grounded":[{"text":"t","work_id":"W1"}],'
+                '"ungrounded":[],"trailing_question":null}')
+
+    c = _fresh()
+    run_turn(c, query="why", mode="john",
+             deps=Deps(retrieve=lambda q, k, cn: _CANDS, complete=stub_complete,
+                       extract=lambda t, cn, u: dict(_EXT)))
+    row = c.execute("SELECT schema_tag FROM kg_node WHERE kind='topic'").fetchone()
+    assert row["schema_tag"] == "cascade"

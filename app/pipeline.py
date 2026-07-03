@@ -121,7 +121,7 @@ def _synthesize(s: TurnState) -> dict:
 def _kg_write(s: TurnState) -> dict:
     with trace.span(s["conn"], s["trace_id"], "kg_write", user_id=s["user_id"]) as box:
         topic_id = kg.write_turn(s["conn"], s["thread_id"], s["query"], s["grounded"], s["candidates"],
-                                 user_id=s["user_id"])
+                                 user_id=s["user_id"], extraction=s.get("extraction"))
         box["output"] = {"topic_id": topic_id}
     return {"topic_id": topic_id}
 

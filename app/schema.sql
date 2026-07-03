@@ -53,6 +53,9 @@ CREATE TABLE IF NOT EXISTS kg_node (
   work_id          TEXT,
   url              TEXT,
   provenance_json  TEXT,
+  schema_tag         TEXT,               -- B7: extractor tag (push matching key)
+  skeleton_json      TEXT,               -- canonical skeleton, JSON
+  schema_lib_version TEXT,               -- library version the tag was made under
   created_at       TEXT NOT NULL
 );
 
