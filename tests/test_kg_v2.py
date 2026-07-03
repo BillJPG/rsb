@@ -60,6 +60,6 @@ def test_pipeline_passes_extraction_through():
     c = _fresh()
     run_turn(c, query="why", mode="john",
              deps=Deps(retrieve=lambda q, k, cn: _CANDS, complete=stub_complete,
-                       extract=lambda t, cn, u: dict(_EXT)))
+                       extract=lambda t, cn, u: dict(_EXT), thread_conn=lambda: None))
     row = c.execute("SELECT schema_tag FROM kg_node WHERE kind='topic'").fetchone()
     assert row["schema_tag"] == "cascade"

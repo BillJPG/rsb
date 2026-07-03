@@ -31,11 +31,12 @@ def test_run_turn_persists_all_four_stages():
                    deps=Deps(retrieve=_stub_retrieve, complete=_stub_complete))
     assert out["trace_id"]
     stages = trace.get_trace(c, out["trace_id"])
-    assert [s["stage"] for s in stages] == ["gate", "extract", "retrieve", "synthesize", "kg_write"]
+    # Task 6: extract span is recorded at JOIN (after synthesize); lane C always enters the bridge stage.
+    assert [s["stage"] for s in stages] == ["gate", "retrieve", "synthesize", "extract", "bridge", "kg_write"]
     assert all(s["latency_ms"] >= 0.0 for s in stages)
     assert stages[0]["output"]["lane"] == "C"            # stage output reconstructable
-    assert stages[1]["output"]["skipped"] is True         # extract: no deps.extract wired → skipped
-    assert stages[2]["output"]["n_candidates"] == 1
+    assert stages[3]["output"]["skipped"] is True         # extract: no deps.extract wired → skipped
+    assert stages[1]["output"]["n_candidates"] == 1       # retrieve
     # the assistant message row is linked to the trace (regenerate-in-other-mode seam)
     row = c.execute("SELECT trace_id FROM message WHERE role='assistant'").fetchone()
     assert row["trace_id"] == out["trace_id"]
@@ -54,4 +55,4 @@ def test_stream_turn_emits_trace_id_and_persists_stages():
     tid = done["payload"]["trace_id"]
     assert tid
     stages = [s["stage"] for s in trace.get_trace(c, tid)]
-    assert stages == ["gate", "extract", "retrieve", "synthesize", "kg_write"]
+    assert stages == ["gate", "retrieve", "synthesize", "extract", "bridge", "kg_write"]

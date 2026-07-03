@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     extract_provider: str = "ollama"
     extract_model: str = "qwen3.5:27b"
     extract_timeout: float = 300.0
+    # Task 6 two-phase turn: how long the grounded output may wait on the async 27b extraction at
+    # join. Timeout → extraction None + honest bridge_note; the already-emitted grounded is untouched.
+    extract_join_timeout: float = 240.0
 
     # B6 — below this gate confidence the lane defaults to B (fail-safe in both directions)
     gate_conf_threshold: float = 0.6

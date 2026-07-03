@@ -23,7 +23,9 @@ def _ext(operator="mechanism", conf_op=0.9, conf_goal=0.9):
 
 
 def _deps(extract):
-    return Deps(retrieve=lambda q, k, c: _CANDS, complete=_stub_complete, extract=extract)
+    # thread_conn=lambda: None — the extract worker runs on its own conn; tests keep it a no-op.
+    return Deps(retrieve=lambda q, k, c: _CANDS, complete=_stub_complete, extract=extract,
+                thread_conn=lambda: None)
 
 
 def _fresh():
@@ -78,9 +80,11 @@ def test_user_operator_override_beats_both_and_logs_nothing():
     assert c.execute("SELECT COUNT(*) n FROM operator_disagreement_log").fetchone()["n"] == 0
 
 
-def test_trace_has_extract_stage_between_gate_and_retrieve():
+def test_trace_records_extract_after_synthesize_at_join():
+    # Task 6: extraction runs OFF the critical path and its trace row is recorded at JOIN, after
+    # synthesize — that ordering IS the two-phase guarantee (grounded never waits on the 27b extract).
     from app import trace as trace_mod
     c = _fresh()
     out = run_turn(c, query="q", deps=_deps(lambda t, cn, u: _ext("cause")))
     stages = [s["stage"] for s in trace_mod.get_trace(c, out["trace_id"])]
-    assert stages == ["gate", "extract", "retrieve", "synthesize", "kg_write"]
+    assert stages == ["gate", "retrieve", "synthesize", "extract", "bridge", "kg_write"]

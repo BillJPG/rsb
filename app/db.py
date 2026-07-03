@@ -21,7 +21,11 @@ _MIGRATIONS: dict[str, dict[str, str]] = {
 def connect(path: str) -> sqlite3.Connection:
     if path != ":memory:":
         pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
+    # check_same_thread=False: the Task-6 SSE adapter runs turn.run in a worker thread while the
+    # generator drains a queue on the request thread. Only ONE thread ever touches a given conn at a
+    # time (worker does all DB work; the generator only reads the queue), so disabling the guard is
+    # safe and required for the streaming path.
+    conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 5000")

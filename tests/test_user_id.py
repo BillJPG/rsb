@@ -9,10 +9,14 @@ _CANDS = [
 
 
 def _stub_complete(messages, **kw):
-    if '"lane"' in messages[-1]["content"]:
+    p = messages[-1]["content"]
+    if '"lane"' in p:
         return '{"lane":"B","operator":"compare","confidence":0.8}'
-    return ('{"grounded":[{"text":"t","work_id":"W1"}],'
-            '"ungrounded":[{"text":"a","kind":"analogy"}],"trailing_question":"q?"}')
+    if '"off_intent"' in p:              # Fix-B (lane B) — keep everything
+        return '{"off_intent":[]}'
+    # grounded pass (Task 6): prose citing [1] → W1 becomes a grounded work node + query_work edge,
+    # so kg_edge gets a row to stamp user_id on.
+    return "compare a and b [1]"
 
 
 def test_one_turn_stamps_user_id_on_every_row():

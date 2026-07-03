@@ -31,7 +31,8 @@ def _events(deps, **kw):
 
 
 def test_extract_stage_event_and_done_fields():
-    c, evs = _events(Deps(retrieve=lambda q, k, cn: _CANDS, complete=_stub_complete, extract=_ext))
+    c, evs = _events(Deps(retrieve=lambda q, k, cn: _CANDS, complete=_stub_complete, extract=_ext,
+                          thread_conn=lambda: None))
     stages = [e["stage"] for e in evs if e["event"] == "stage"]
     assert "extract" in stages and "extracted" in stages
     assert stages.index("extract") > stages.index("gated")
@@ -46,7 +47,8 @@ def test_extract_stage_event_and_done_fields():
 def test_stream_extraction_failure_is_contained():
     def boom(t, cn, u):
         raise ValueError("bad")
-    c, evs = _events(Deps(retrieve=lambda q, k, cn: _CANDS, complete=_stub_complete, extract=boom))
+    c, evs = _events(Deps(retrieve=lambda q, k, cn: _CANDS, complete=_stub_complete, extract=boom,
+                          thread_conn=lambda: None))
     done = [e for e in evs if e["event"] == "done"][0]["payload"]
     assert done["extraction"] is None and done["operator"] == "cause"
     labels = [e.get("label", "") for e in evs if e.get("stage") == "extracted"]

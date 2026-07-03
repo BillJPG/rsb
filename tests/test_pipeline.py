@@ -60,24 +60,40 @@ _CANDS = [
 ]
 
 
+_EXT = {"schema_tag": "cascade", "skeleton": [{"relation": "CAUSES", "args": ["a", "b"]}],
+        "role_bindings": {}, "operator": "mechanism", "goal": "explain",
+        "confidence": {k: 0.9 for k in ("schema_tag", "skeleton", "role_bindings", "operator", "goal")},
+        "schema_lib_version": "1"}
+
+
 def _stub_retrieve(query, k, conn):
     return _CANDS
 
 
 def _stub_complete(messages, **kw):
+    # Task 6 two-phase engine: grounded pass wants PROSE with [n] markers; the cross-domain analogy
+    # comes from the separate bridge pass. This stub answers every prompt type the engine emits.
     text = messages[-1]["content"]
-    if '"lane"' in text:  # gate prompt
+    if '"lane"' in text:                                     # gate
         return '{"lane":"C","operator":"mechanism","confidence":0.7}'
-    return (
-        '{"grounded":[{"text":"Kelly sizing is growth-optimal","work_id":"W1"},'
-        '{"text":"small populations wink out from variance","work_id":"W2"}],'
-        '"ungrounded":[{"text":"a small trading account is like a small population","kind":"analogy"}],'
-        '"trailing_question":"Where else does a small, volatile thing hit an absorbing zero?"}'
-    )
+    if '"near"' in text:                                     # router.route
+        return '{"near":["economics"],"far":["ecology"]}'
+    if '"query"' in text and "NATIVE" in text:              # router.reframe
+        return '{"query":"why do reef systems collapse?"}'
+    if '"off_intent"' in text:                              # Fix-B — keep everything
+        return '{"off_intent":[]}'
+    if '"bridge_claim"' in text or "HYPOTHESIS" in text:    # bridge pass — labeled analogy
+        return ('{"bridge_claim":"a small trading account is like a small population",'
+                '"ungrounded":[{"text":"a small account behaves like a small population","kind":"analogy"}],'
+                '"trailing_question":"Where else does a small, volatile thing hit an absorbing zero?",'
+                '"related_followups":["a","b","c"]}')
+    # grounded pass: prose grounding W1 (finance) + W2 (ecology) → cross-domain KG edge
+    return "Kelly sizing is growth-optimal [1].\n\nSmall populations wink out from variance [2]."
 
 
 def _deps():
-    return Deps(retrieve=_stub_retrieve, complete=_stub_complete)
+    return Deps(retrieve=_stub_retrieve, complete=_stub_complete,
+                extract=lambda t, cn, u: dict(_EXT), thread_conn=lambda: None)
 
 
 def _fresh():
@@ -91,16 +107,16 @@ def test_john_delivers_joe_asks_split_in_both():
     john = run_turn(c, query="how do I start investing in stocks?", mode="john", deps=_deps())
     joe = run_turn(c, query="how do I start investing in stocks?", mode="joe", deps=_deps())
 
-    # distinct terminations
+    # distinct terminations (identical input → John delivers, Joe ends on a question)
     assert john["trailing_question"] is None
     assert joe["trailing_question"]
 
-    # grounded/ungrounded split present in BOTH
-    for turn in (john, joe):
-        assert len(turn["grounded"]) == 2
-        assert all(g["work_id"] and g.get("cite") for g in turn["grounded"])
-        assert len(turn["ungrounded"]) == 1
-        assert turn["ungrounded"][0]["kind"] == "analogy"
+    # grounded (Phase A, segments+citations) + ungrounded analogy (Phase B bridge) present in BOTH
+    for t in (john, joe):
+        assert len(t["grounded"]) == 2                              # two prose segments
+        assert all(seg.get("citations") for seg in t["grounded"])   # each cites a real numbered work
+        assert {cit["work_id"] for cit in t["citations"]} == {"W1", "W2"}
+        assert any(u["kind"] == "analogy" for u in t["ungrounded"])
     # lane rides along on the answer (gate branches since Phase 3a)
     assert john["lane"] == "C"
 
@@ -110,12 +126,14 @@ def test_grounded_must_map_to_a_real_work():
 
     def bad_complete(messages, **kw):
         if '"lane"' in messages[-1]["content"]:
-            return '{"lane":"A","operator":"enumerate","confidence":0.5}'
-        # model tries to ground a claim on a work_id that was never retrieved → must be dropped
-        return '{"grounded":[{"text":"made up","work_id":"W999"}],"ungrounded":[],"trailing_question":null}'
+            return '{"lane":"A","operator":"enumerate","confidence":0.9}'
+        # model cites a number with no matching numbered source → validator strips it; it never
+        # becomes a retained grounded citation.
+        return "A claim grounded on nothing [7]."
 
-    turn = run_turn(c, query="q", mode="joe", deps=Deps(retrieve=_stub_retrieve, complete=bad_complete))
-    assert turn["grounded"] == []  # unmatched work_id never lands in grounded
+    turn = run_turn(c, query="q", mode="joe",
+                    deps=Deps(retrieve=_stub_retrieve, complete=bad_complete, thread_conn=lambda: None))
+    assert turn["citations"] == []  # fabricated [7] never lands as a real grounded citation
 
 
 def test_kg_grows_with_cross_domain_edge():
