@@ -167,3 +167,13 @@ CREATE TABLE IF NOT EXISTS operator_disagreement_log (
   extractor_op TEXT,
   ts        TEXT NOT NULL
 );
+
+-- B5: citation-integrity violations caught by validator.clean (orphan markers, markers leaking into
+-- ungrounded text, missing kind labels) — log-and-surface, never a crash.
+CREATE TABLE IF NOT EXISTS citation_integrity_log (
+  id        TEXT PRIMARY KEY,
+  user_id   TEXT NOT NULL DEFAULT 'local',
+  kind      TEXT NOT NULL,      -- orphan_marker | marker_in_ungrounded | missing_kind
+  detail    TEXT,
+  ts        TEXT NOT NULL
+);

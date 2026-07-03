@@ -1,3 +1,5 @@
+import re
+
 from . import citation, llm
 
 # Two-mode synthesis. NORTH STAR (brief §North Star): never present an unproven cross-domain analogy
@@ -116,3 +118,75 @@ def synthesize(query: str, mode: str, candidates: list[dict], complete, allow_an
         tq = None  # the Oracle delivers the frame; it never ends on a question
 
     return {"grounded": grounded, "ungrounded": ungrounded, "trailing_question": tq}
+
+
+# B5 pass 1 (Task 4): grounded prose with [n] citations, streamed token-by-token.
+# Only OpenAlex candidates are numbered — [n] resolves to a retained OpenAlex work, so a web
+# candidate that got a number would let the model "cite" an un-vetted source as if it were grounded.
+
+_GROUNDED_INSTRUCTION = (
+    "Write a concise grounded answer in plain prose; cite ONLY the numbered sources inline as [n] "
+    "immediately after the claim each supports; never cite the web-context block inline; "
+    "no analogies here."
+)
+
+
+def number_candidates(candidates: list[dict]) -> list[dict]:
+    """Assign `n` 1..k in order to OpenAlex candidates (work_id present); web candidates get None."""
+    out = []
+    n = 0
+    for c in candidates or []:
+        c2 = dict(c)
+        if c2.get("work_id"):
+            n += 1
+            c2["n"] = n
+        else:
+            c2["n"] = None
+        out.append(c2)
+    return out
+
+
+def build_grounded_messages(query: str, numbered: list[dict]) -> list[dict]:
+    """Single user message: numbered sources block, then unnumbered web-context block."""
+    src_lines = [
+        f"[{c['n']}] {c.get('title', '')} — {c.get('snippet', '')}" for c in numbered if c.get("n")
+    ]
+    web_lines = [
+        f"{c.get('title', '')} — {c.get('snippet', '')}" for c in numbered if not c.get("n")
+    ]
+    sources_block = "\n".join(src_lines) if src_lines else "(no numbered sources)"
+    web_block = "\n".join(web_lines) if web_lines else "(no web context)"
+    content = (
+        f"QUERY: {query}\n\n"
+        f"NUMBERED SOURCES:\n{sources_block}\n\n"
+        f"WEB CONTEXT (background only — never cite inline):\n{web_block}\n\n"
+        f"{_GROUNDED_INSTRUCTION}"
+    )
+    return [{"role": "user", "content": content}]
+
+
+def parse_grounded(prose: str, numbered: list[dict]) -> dict:
+    """Split prose into paragraph segments and collect [n] markers per segment.
+
+    `citations` at the top level is the retained set: only numbered works ACTUALLY cited
+    somewhere in the prose. A marker for a number that doesn't correspond to any numbered
+    candidate (fabricated by the model) is left in the segment's own `citations` list for the
+    validator to catch as an orphan — it is never added to the top-level retained set here.
+    """
+    by_n = {c["n"]: c for c in (numbered or []) if c.get("n")}
+    segments = []
+    cited_ns: set[int] = set()
+    for seg in (prose or "").split("\n\n"):
+        text = seg.strip()
+        if not text:
+            continue
+        ns = [int(m) for m in re.findall(r"\[(\d+)\]", text)]
+        segments.append({"text": text, "citations": ns})
+        cited_ns.update(ns)
+
+    retained = sorted(cited_ns & by_n.keys())
+    citations = [
+        {"n": n, "work_id": by_n[n].get("work_id"), "doi": by_n[n].get("doi"), "title": by_n[n].get("title")}
+        for n in retained
+    ]
+    return {"grounded": segments, "citations": citations}
