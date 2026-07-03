@@ -1,6 +1,6 @@
 import re
 
-from . import citation, llm
+from . import citation, feedback, llm, validator
 
 # Two-mode synthesis. NORTH STAR (brief §North Star): never present an unproven cross-domain analogy
 # as fact. The grounded/ungrounded split is enforced HERE in code, not left to the prompt — a model
@@ -93,6 +93,11 @@ def _clean_ungrounded(items, allow_analogy: bool = True) -> list[dict]:
     return out
 
 
+# Shared Joe fallback: the code-forced trailing question when the model didn't supply one (or
+# supplied null). Task 5's bridge_pass reuses this exact text for its own Joe termination.
+_JOE_FALLBACK_TQ = "Where else have you seen this same structure play out?"
+
+
 def synthesize(query: str, mode: str, candidates: list[dict], complete, allow_analogy: bool = True) -> dict:
     is_joe = mode == "joe"
     mode_line = _JOE if is_joe else _JOHN
@@ -113,7 +118,7 @@ def synthesize(query: str, mode: str, candidates: list[dict], complete, allow_an
     # Code-level termination guarantee (AC: identical input, two distinct terminations):
     if is_joe:
         if not tq or str(tq).strip().lower() in ("", "null", "none"):
-            tq = "Where else have you seen this same structure play out?"
+            tq = _JOE_FALLBACK_TQ
     else:
         tq = None  # the Oracle delivers the frame; it never ends on a question
 
@@ -190,3 +195,127 @@ def parse_grounded(prose: str, numbered: list[dict]) -> dict:
         for n in retained
     ]
     return {"grounded": segments, "citations": citations}
+
+
+# B5 pass 2 (Task 5): the bridge block — the cross-domain analogy claim itself, always ungrounded
+# and always labeled as a hypothesis (never asserted as fact), plus map-back, terminations, and
+# follow-ups. NORTH STAR again: a bridge that fails to parse must degrade to `None`, never get
+# fabricated by a code-level fallback — that's the caller's `bridge_note` (Task 6) to render.
+
+_GENERIC_FOLLOWUPS = [
+    "What's a related question worth exploring next?",
+    "What would surprise you if it turned out to be false here?",
+    "Where else might this same structure show up?",
+]
+
+_BRIDGE_FMT = (
+    'Return ONLY JSON: {"bridge_claim":"...","ungrounded":[{"text":"...","kind":"analogy|web"}],'
+    '"trailing_question":"...|null","related_followups":["...","...","..."]}.\n'
+    "The bridge is a HYPOTHESIS to explore, not an established fact — never assert it as fact. "
+    "bridge_claim MUST include an explicit map-back naming what plays the role of what "
+    "(\"X plays the role of Y in your terms\"). ungrounded may hold up to 2 EXTRA analogy/web "
+    "items beyond the bridge claim itself. related_followups holds exactly 3 short prompts."
+)
+
+
+def _fmt_structure(extraction: dict) -> str:
+    extraction = extraction or {}
+    tag = extraction.get("schema_tag", "?")
+    chain = " -> ".join(
+        f"{(s or {}).get('relation', '?')}({','.join((s or {}).get('args') or [])})"
+        for s in (extraction.get("skeleton") or [])
+    )
+    bindings = extraction.get("role_bindings") or {}
+    bstr = ", ".join(f"{k}={v}" for k, v in bindings.items()) or "(none)"
+    return f"schema_tag={tag}\nskeleton: {chain or '(none)'}\nrole_bindings: {bstr}"
+
+
+def _fmt_frame_titles(frame_cands: list[dict]) -> str:
+    titles = [c.get("title", "") for c in (frame_cands or [])[:3]]
+    return "; ".join(t for t in titles if t) or "(none)"
+
+
+def _bridge_messages(query: str, extraction: dict, far_domain: str, reframed_query: str,
+                      frame_cands: list[dict]) -> list[dict]:
+    content = (
+        f"QUERY: {query}\n\n"
+        f"STRUCTURE:\n{_fmt_structure(extraction)}\n\n"
+        f"FAR-DOMAIN ({far_domain}) REFRAMED QUESTION: {reframed_query}\n\n"
+        f"TOP FRAME CANDIDATES: {_fmt_frame_titles(frame_cands)}\n\n"
+        f"{_BRIDGE_FMT}"
+    )
+    return [{"role": "user", "content": content}]
+
+
+def _first_wid(cands: list[dict]):
+    """First candidate carrying a real work_id (skips web candidates, which have none)."""
+    for c in cands or []:
+        wid = c.get("work_id")
+        if wid:
+            return wid
+    return None
+
+
+def _pad_to_three(items: list[str]) -> list[str]:
+    items = [str(x).strip() for x in items if str(x or "").strip()]
+    i = 0
+    while len(items) < 3:
+        items.append(_GENERIC_FOLLOWUPS[i % len(_GENERIC_FOLLOWUPS)])
+        i += 1
+    return items[:3]
+
+
+def bridge_pass(query: str, mode: str, extraction: dict, far_domain: str, reframed_query: str,
+                 base_cands: list[dict], frame_cands: list[dict], complete, systematicity_score) -> dict:
+    is_joe = mode == "joe"
+    messages = _bridge_messages(query, extraction, far_domain, reframed_query, frame_cands)
+
+    bridge = None
+    ungrounded: list[dict] = []
+    tq = None
+    followups: list = []
+    try:
+        raw = complete(messages, temperature=0.4)
+        d = llm.extract_json(raw)
+        claim = str(d.get("bridge_claim") or "").strip()
+        if not claim:  # no usable claim — treat like any other parse failure, stay honest
+            raise ValueError("empty bridge_claim")
+
+        wid_a = _first_wid(base_cands)
+        wid_b = _first_wid(frame_cands)
+        cleaned_claim = validator.clean_ungrounded([{"text": claim, "kind": "analogy"}])[0]["text"]
+
+        bridge = {
+            "claim": cleaned_claim,
+            "kind": "analogy",
+            "far_domain": far_domain,
+            "systematicity": systematicity_score,
+            # B10 affordance: pair_hash is ALWAYS present (feedback invariant), falling back to the
+            # query/reframed_query text when a real work_id endpoint isn't available.
+            "pair_hash": feedback.pair_hash(wid_a or query, wid_b or reframed_query),
+        }
+        if wid_a and wid_b:  # grounded chips are optional; the claim's label+hash are not
+            bridge["endpoints"] = [wid_a, wid_b]
+
+        ungrounded = validator.clean_ungrounded(d.get("ungrounded") or [])
+        tq = d.get("trailing_question")
+        followups = list(d.get("related_followups") or [])
+    except Exception:  # noqa: BLE001 — LLM/parse failure degrades to an honest None, never a fabrication
+        bridge = None
+        ungrounded = []
+        tq = None
+        followups = []
+
+    followups = _pad_to_three(followups)
+
+    # Code-level termination guarantee (same pattern as synthesize()): trusted to code, not the model.
+    if is_joe:
+        if not tq or str(tq).strip().lower() in ("", "null", "none"):
+            tq = _JOE_FALLBACK_TQ
+        # Joe's trailing question is the primary suggestion — force it to the front, deduped.
+        followups = _pad_to_three([tq] + [f for f in followups if f != tq])
+    else:
+        tq = None  # the Oracle delivers the frame; it never ends on a question
+
+    return {"ungrounded": ungrounded, "bridge": bridge, "trailing_question": tq,
+            "related_followups": followups}
