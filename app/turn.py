@@ -343,6 +343,14 @@ def run(
     return result
 
 
+def default_deps(provider: str, model: str):
+    """pipeline.default_deps indirection — the import stays deferred (pipeline imports turn, so a
+    module-level import would be circular) while giving regenerate a module-level seam tests can
+    monkeypatch to observe WHICH provider/model the caller path builds deps for."""
+    from . import pipeline
+    return pipeline.default_deps(provider, model)
+
+
 def regenerate(conn, *, message_id: str, mode: str, user_id: str = "local", deps=None) -> dict:
     """Task 7 (spec B11): re-render an existing turn in the OTHER mode from cached trace state.
 
@@ -354,13 +362,13 @@ def regenerate(conn, *, message_id: str, mode: str, user_id: str = "local", deps
     `deps.extract` are NEVER called here — there is nothing left for them to do; a caller that wires
     poisoned stubs for them structurally proves that by construction.
 
+    When `deps` is omitted (the real /chat/regenerate path), deps are built from the ORIGINAL
+    row's provider/model — the new message row stamps those as what produced it, so silently
+    regenerating on the system default would be a lie.
+
     Raises ValueError (-> 404 at the endpoint) when the message, its trace, or the required cached
     stages don't exist.
     """
-    if deps is None:
-        from .pipeline import default_deps
-        deps = default_deps(settings.default_provider, settings.default_model)
-
     row = conn.execute(
         "SELECT thread_id, trace_id, lane, operator, confidence, provider, model, created_at "
         "FROM message WHERE id=? AND role='assistant'",
@@ -371,6 +379,10 @@ def regenerate(conn, *, message_id: str, mode: str, user_id: str = "local", deps
     thread_id, trace_id = row["thread_id"], row["trace_id"]
     if not trace_id:
         raise ValueError(f"message has no trace to regenerate from: {message_id}")
+
+    if deps is None:
+        deps = default_deps(row["provider"] or settings.default_provider,
+                            row["model"] or settings.default_model)
 
     # the query text lives on the preceding user turn (assistant rows store split fields, not
     # `content`) — nearest user message at-or-before this assistant message in the same thread.
@@ -416,24 +428,39 @@ def regenerate(conn, *, message_id: str, mode: str, user_id: str = "local", deps
     tq = None
     followups = None
 
+    lane = row["lane"]
     bridge_stage = stages.get("bridge")
-    if bridge_stage is not None and extraction is not None:
-        b_out = bridge_stage["output"] or {}
-        far_domain = b_out.get("far_domain")
-        reframed_query = b_out.get("reframed_query")
-        frame_cands = b_out.get("frame_cands")
-        # only reusable when the original bridge stage actually attempted synth.bridge_pass (not a
-        # lane-B systematicity drop, an extraction skip, or a routing exception) — those cached
-        # "no attempt" outcomes are structural to the query, not the mode, so they hold unchanged.
-        if far_domain and reframed_query is not None and frame_cands is not None:
-            score = b_out.get("systematicity", 0.0)
-            bp = synth.bridge_pass(query, mode, extraction, far_domain, reframed_query,
-                                   cands, frame_cands, deps.complete, score,
-                                   conn=conn, user_id=user_id)
-            bridge, ungrounded = bp["bridge"], bp["ungrounded"]
-            tq, followups = bp["trailing_question"], bp["related_followups"]
-            if bridge is None:
-                bridge_note = _BRIDGE_INCOMPLETE
+    b_out = (bridge_stage["output"] or {}) if bridge_stage is not None else {}
+    # per-lane note gate, mirroring run() exactly: C always notes on failure; lane A only when the
+    # original opted in — inferred from the bridge span existing at all (run() only enters that
+    # span on B/C or an opted-in A); B is a garnish and always fails SILENTLY.
+    note_on_fail = lane == "C" or (lane == "A" and bridge_stage is not None)
+    # "attempted" = the original actually produced a bridge outcome (not an error, not a lane-B
+    # systematicity drop) — the analogy_opt_in re-offer key: delivered once, don't re-offer.
+    bridge_attempted = bridge_stage is not None and "error" not in b_out and not b_out.get("dropped")
+
+    far_domain = b_out.get("far_domain")
+    reframed_query = b_out.get("reframed_query")
+    frame_cands = b_out.get("frame_cands")
+    # only reusable when the original bridge stage actually reached synth.bridge_pass (not a
+    # lane-B systematicity drop, an extraction skip, a routing exception, or a pre-Task-7 trace) —
+    # those cached "no attempt" outcomes are structural to the query, not the mode.
+    reusable = bool(far_domain) and reframed_query is not None and frame_cands is not None
+
+    if reusable and extraction is not None:
+        score = b_out.get("systematicity", 0.0)
+        bp = synth.bridge_pass(query, mode, extraction, far_domain, reframed_query,
+                               cands, frame_cands, deps.complete, score,
+                               conn=conn, user_id=user_id)
+        bridge, ungrounded = bp["bridge"], bp["ungrounded"]
+        tq, followups = bp["trailing_question"], bp["related_followups"]
+        if bridge is None and note_on_fail:
+            bridge_note = _BRIDGE_INCOMPLETE
+    elif bridge_stage is not None and note_on_fail:
+        # the original attempted a bridge for a lane that owes the user honesty (C / opted-in A)
+        # but left nothing reusable (error, extraction skip, old trace) — same incomplete note
+        # run() gave it, never a fabricated bridge.
+        bridge_note = _BRIDGE_INCOMPLETE
 
     # termination + follow-ups fallback — identical rule to run()'s no-bridge path.
     if followups is None:
@@ -483,5 +510,6 @@ def regenerate(conn, *, message_id: str, mode: str, user_id: str = "local", deps
         "trace_id": trace_id,
         "extraction": ext_summary,
         "clarify": clarify,
-        "analogy_opt_in": row["lane"] == "A",
+        # an opted-in lane-A original already delivered its analogy — don't re-offer the chip.
+        "analogy_opt_in": lane == "A" and not bridge_attempted,
     }
