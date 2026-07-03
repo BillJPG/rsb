@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     # ceiling (real ~0.60); qwen3.5:27b clears the gate. See OPEN_QUESTIONS.md resolved row.
     extract_provider: str = "ollama"
     extract_model: str = "qwen3.5:27b"
+    extract_timeout: float = 300.0
+
+    # B6 — below this gate confidence the lane defaults to B (fail-safe in both directions)
+    gate_conf_threshold: float = 0.6
+    # clarify chips offered when extractor operator/goal confidence is below this
+    clarify_conf_threshold: float = 0.5
 
     # provider keys — only needed when that provider is selected in the UI
     anthropic_api_key: str = ""
