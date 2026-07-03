@@ -154,7 +154,10 @@ def _pad_to_three(items: list[str]) -> list[str]:
 
 
 def bridge_pass(query: str, mode: str, extraction: dict, far_domain: str, reframed_query: str,
-                 base_cands: list[dict], frame_cands: list[dict], complete, systematicity_score) -> dict:
+                 base_cands: list[dict], frame_cands: list[dict], complete, systematicity_score,
+                 conn=None, user_id: str = "local") -> dict:
+    # `conn` feeds the internal validator cleans so citation-integrity violations in bridge output
+    # (stray [n] markers, missing kinds) land on the audit trail — the text is cleaned either way.
     is_joe = mode == "joe"
     messages = _bridge_messages(query, extraction, far_domain, reframed_query, frame_cands)
 
@@ -171,7 +174,8 @@ def bridge_pass(query: str, mode: str, extraction: dict, far_domain: str, refram
 
         wid_a = _first_wid(base_cands)
         wid_b = _first_wid(frame_cands)
-        cleaned_claim = validator.clean_ungrounded([{"text": claim, "kind": "analogy"}])[0]["text"]
+        cleaned_claim = validator.clean_ungrounded(
+            [{"text": claim, "kind": "analogy"}], conn=conn, user_id=user_id)[0]["text"]
 
         bridge = {
             "claim": cleaned_claim,
@@ -185,7 +189,7 @@ def bridge_pass(query: str, mode: str, extraction: dict, far_domain: str, refram
         if wid_a and wid_b:  # grounded chips are optional; the claim's label+hash are not
             bridge["endpoints"] = [wid_a, wid_b]
 
-        ungrounded = validator.clean_ungrounded(d.get("ungrounded") or [])
+        ungrounded = validator.clean_ungrounded(d.get("ungrounded") or [], conn=conn, user_id=user_id)
         tq = d.get("trailing_question")
         followups = list(d.get("related_followups") or [])
     except Exception:  # noqa: BLE001 — LLM/parse failure degrades to an honest None, never a fabrication

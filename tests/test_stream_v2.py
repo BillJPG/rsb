@@ -53,3 +53,22 @@ def test_stream_extraction_failure_is_contained():
     assert done["extraction"] is None and done["operator"] == "cause"
     labels = [e.get("label", "") for e in evs if e.get("stage") == "extracted"]
     assert any("failed" in l for l in labels)                 # surfaced to the user, not hidden
+
+
+def test_client_disconnect_joins_worker_before_return():
+    """A mid-stream disconnect (GeneratorExit via gen.close()) must still JOIN the worker thread
+    before stream_turn returns — otherwise the caller's `finally: conn.close()` can close the
+    request conn while the worker is still running turn.run on it."""
+    c = db.connect(":memory:")
+    db.init_db(c)
+    gen = stream_turn(c, query="q", mode="joe", provider="p", model="m",
+                      deps=Deps(retrieve=lambda q, k, cn: _CANDS, complete=_stub_complete,
+                                extract=_ext, thread_conn=lambda: None))
+    for _ in range(3):                                        # pull a few events…
+        next(gen)
+    gen.close()                                               # …then the client drops mid-stream
+    # the generator returned only after t.join(): the conn is safe to use/close, and the worker
+    # completed ALL its writes (assistant message row exists) before close() came back.
+    assert c.execute("SELECT 1").fetchone()[0] == 1
+    n = c.execute("SELECT COUNT(*) AS n FROM message WHERE role='assistant'").fetchone()["n"]
+    assert n == 1

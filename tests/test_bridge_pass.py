@@ -55,6 +55,20 @@ def test_bridge_failure_is_honest_none():
     assert out["bridge"] is None and out["ungrounded"] == []       # never fabricated
 
 
+def test_bridge_claim_marker_violation_hits_audit_trail_when_conn_provided():
+    """Task 6 fix round 1: bridge_pass's internal cleans carry the conn, so a stray [n] marker in a
+    bridge claim is BOTH stripped from the surfaced text AND logged to citation_integrity_log."""
+    c = db.connect(":memory:")
+    db.init_db(c)
+    out = synth.bridge_pass("q", "joe", _EXT, "ecology", "rq", _BASE, _FRAME,
+                            _reply(bridge_claim="communities tip like reefs [2] do"),
+                            systematicity_score=0.6, conn=c, user_id="u1")
+    assert "[2]" not in out["bridge"]["claim"]                     # cleaned for the user…
+    rows = [dict(r) for r in c.execute("SELECT kind,user_id FROM citation_integrity_log")]
+    assert any(r["kind"] == "marker_in_ungrounded" for r in rows)  # …and on the audit trail
+    assert all(r["user_id"] == "u1" for r in rows)
+
+
 def test_missing_endpoint_keeps_bridge_labeled_with_pair_hash():
     out = synth.bridge_pass("q", "joe", _EXT, "ecology", "rq", [], _FRAME,
                             _reply(), systematicity_score=0.6)

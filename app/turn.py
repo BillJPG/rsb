@@ -43,7 +43,11 @@ def _run_extract(deps, text: str, user_id: str):
         if not deps.extract:
             return None, None, (time.perf_counter() - t0) * 1000.0
         conn = deps.thread_conn() if deps.thread_conn else None
-        ext = deps.extract(text, conn, user_id)
+        try:
+            ext = deps.extract(text, conn, user_id)
+        finally:
+            if conn is not None:  # ownership by construction: we opened it, we close it
+                conn.close()
         return ext, None, (time.perf_counter() - t0) * 1000.0
     except Exception as e:  # noqa: BLE001 — a broken extraction degrades to None, never kills the turn
         return None, str(e), (time.perf_counter() - t0) * 1000.0
@@ -242,18 +246,13 @@ def run(
                         box["output"] = {"far_domain": far_domain, "systematicity": score,
                                          "dropped": True}
                     else:
+                        # conn/user_id flow INTO bridge_pass so its internal validator cleans write
+                        # the citation_integrity_log audit rows — one clean, with audit.
                         bp = synth.bridge_pass(query, mode, extraction, far_domain, reframed_query,
-                                               cands, frame_cands, deps.complete, score)
+                                               cands, frame_cands, deps.complete, score,
+                                               conn=conn, user_id=user_id)
                         bridge, ungrounded = bp["bridge"], bp["ungrounded"]
                         tq, followups = bp["trailing_question"], bp["related_followups"]
-                        # carry-in #2: re-run the ungrounded list + bridge claim through the
-                        # validator WITH a conn so integrity violations get LOGGED (bridge_pass's
-                        # internal clean has no conn, so it can't write the audit rows).
-                        valid_ns = {c.get("n") for c in citations}
-                        audit_items = list(ungrounded)
-                        if bridge:
-                            audit_items = audit_items + [{"text": bridge["claim"], "kind": bridge["kind"]}]
-                        validator.clean_ungrounded(audit_items, valid_ns, conn=conn, user_id=user_id)
                         if bridge is None and note_on_fail:
                             bridge_note = _BRIDGE_INCOMPLETE
                         box["output"] = {"far_domain": far_domain, "systematicity": score,

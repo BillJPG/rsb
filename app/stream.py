@@ -34,9 +34,15 @@ def stream_turn(conn, *, query, mode, provider, model, thread_id=None, deps=None
 
     t = threading.Thread(target=_worker)
     t.start()
-    while True:
-        ev = q.get()
-        if ev is None:
-            break
-        yield _sse(ev)
-    t.join()
+    try:
+        while True:
+            ev = q.get()
+            if ev is None:
+                break
+            yield _sse(ev)
+    finally:
+        # ALWAYS join — a mid-stream client disconnect raises GeneratorExit at the yield above, and
+        # without this the caller's `finally: conn.close()` could close the request conn while the
+        # worker is still mid-turn on it. The worker runs to completion (its writes land; the
+        # remaining queue items just go unread), then we return and the conn is safe to close.
+        t.join()
