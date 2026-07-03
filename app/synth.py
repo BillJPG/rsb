@@ -82,8 +82,10 @@ def _clean_ungrounded(items, allow_analogy: bool = True) -> list[dict]:
         if not text:
             continue
         kind = (it or {}).get("kind", "analogy")
-        # Fix A: drop analogies in code when not allowed (prompt-proof enforcement)
-        if kind == "analogy" and not allow_analogy:
+        # Fix A: whitelist enforcement — when analogies aren't allowed, only "web" survives.
+        # A model that disobeys the prompt and emits any other kind (e.g. "bridge",
+        # "hypothesis") must not slip through and be relabeled "analogy" below.
+        if not allow_analogy and kind != "web":
             continue
         out.append({"text": text, "kind": "web" if kind == "web" else "analogy"})
     return out

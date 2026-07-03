@@ -75,20 +75,24 @@ is the next phase.
 
 **Pipeline order:** `gate → extract → retrieve → synthesize → kg_write`
 
-- **Gate (B0):** Initial tag + operator/goal extraction from query text. Returns `structured_tag`, canonical operator/goal
-  for fallback (if downstream extraction fails), and per-field confidence.
-- **Extract (B1):** Full extractor node with precedence-driven schema selection and multi-pass disagreement resolution.
-  Extraction failure surfaces gracefully in trace (never 500) with SSE `extracted` label marking source (gate vs node).
-- **Retrieve (B4):** OpenAlex + Tavily retrieval blended per candidate + relevance filtering.
+- **Gate (B6):** Initial lane + operator extraction from query text. Returns `lane`/`operator`/`confidence`/
+  `query_id` — it does not extract a schema tag or goal; there is no `structured_tag`.
+- **Extract (B1):** Single extraction pass. The extractor's OPERATOR takes precedence over the gate's; a
+  disagreement logs one row to `operator_disagreement_log`. Extraction failure surfaces gracefully in
+  trace (never 500) with SSE `extracted` label marking source (gate vs node).
+- **Retrieve (B4):** OpenAlex + Tavily retrieval blended per candidate — unchanged from M0. Relevance
+  filtering (Fix-B) is Phase 3b, not yet built.
 - **Synthesize (B5):** Grounded/ungrounded split enforced; two modes (John/Joe); streaming parity across `/chat` + `/chat/stream`.
-- **KG Write (B13):** Persist candidates, edges, feedback mappings to SQLite.
+- **KG Write (B7):** Persists topic+work nodes and edges to SQLite; topic nodes carry
+  `schema_tag`/`skeleton_json`/`schema_lib_version`.
 
 **Lane routing (Phase 3a):**
 - **Lane A (suppress+opt-in):** High-confidence extractions → synthesis skips ungrounded analogies unless `opt_in_analogy=true`.
 - **Low-conf→B:** Lower-confidence extractions route to Lane B (full synthesis, ungrounded included).
 
 **Chat parameters:**
-- `operator`, `goal` — override gate extraction (applied BEFORE pipeline begins; fallback if downstream extraction fails).
+- `operator`, `goal` — applied inside the `extract` node (override beats extractor+gate). Dropped if
+  extraction fails — no fallback-on-failure yet (see OPEN_QUESTIONS.md).
 - `opt_in_analogy` — Lane A only; allow ungrounded analogies in synthesis (default: false for high-conf).
 - Both `/chat` and `/chat/stream` paths support these parameters.
 

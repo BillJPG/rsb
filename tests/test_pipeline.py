@@ -101,7 +101,7 @@ def test_john_delivers_joe_asks_split_in_both():
         assert all(g["work_id"] and g.get("cite") for g in turn["grounded"])
         assert len(turn["ungrounded"]) == 1
         assert turn["ungrounded"][0]["kind"] == "analogy"
-    # tag-only gate rides along on the answer
+    # lane rides along on the answer (gate branches since Phase 3a)
     assert john["lane"] == "C"
 
 

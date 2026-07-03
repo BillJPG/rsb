@@ -55,6 +55,25 @@ def test_low_confidence_c_becomes_b_with_analogies():
     assert any(u["kind"] == "analogy" for u in out["ungrounded"])
 
 
+def test_lane_a_whitelist_blocks_non_web_kinds():
+    """Fix A must be a whitelist (kind == "web" survives), not a blacklist on kind == "analogy" —
+    a model that emits any other kind (e.g. "bridge") must not slip past and get relabeled
+    "analogy" in the output."""
+    def stub(messages, **kw):
+        if '"lane"' in messages[-1]["content"]:
+            return '{"lane":"A","operator":"lookup","confidence":0.95}'
+        return ('{"grounded":[{"text":"t","work_id":"W1"}],'
+                '"ungrounded":[{"text":"sneaky","kind":"bridge"},'
+                '{"text":"a web fact","kind":"web"}],"trailing_question":null}')
+
+    deps = Deps(retrieve=lambda q, k, c: _CANDS, complete=stub, extract=None)
+    out = run_turn(_fresh(), query="what is X", mode="john", deps=deps)
+    assert out["lane"] == "A"
+    kinds = {u["kind"] for u in out["ungrounded"]}
+    assert "analogy" not in kinds                      # "bridge" must not be relabeled analogy
+    assert kinds == {"web"}                             # only web survives
+
+
 def test_goal_override_lands_in_extraction():
     """User's goal override chip answer wins over extraction."""
     # Setup: stub extractor returns goal="explain", but user provides goal="stabilize"
