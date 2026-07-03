@@ -16,11 +16,30 @@ def blend(query: str, k: int | None = None, conn=None) -> list[dict]:
     k = k or settings.retrieve_k
     out: list[dict] = []
     try:
-        out.extend(openalex.search(query, k, conn=conn))
+        for c in openalex.search(query, k, conn=conn):
+            c["conditioning"] = "base"
+            out.append(c)
     except Exception as e:  # noqa: BLE001 — demo resilience; a dead source just yields no grounded works
         log.warning("blend: openalex failed: %s", e)
     try:
-        out.extend(tavily.search(query, max(3, k // 2), conn=conn))
+        for c in tavily.search(query, max(3, k // 2), conn=conn):
+            c["conditioning"] = "base"
+            out.append(c)
     except Exception as e:  # noqa: BLE001
         log.warning("blend: tavily failed: %s", e)
+    return out
+
+
+def frame_candidates(reframed: list[dict], k: int | None = None, conn=None) -> list[dict]:
+    """Frame-conditioned retrieval (B4): one OpenAlex search per reframed far/near-domain query."""
+    k = k or settings.retrieve_k
+    out: list[dict] = []
+    for rf in reframed:
+        try:
+            for c in openalex.search(rf["query"], max(3, k // 2), conn=conn):
+                c["conditioning"] = "frame"
+                c["frame_domain"] = rf["domain"]
+                out.append(c)
+        except Exception as e:  # noqa: BLE001 — blend convention: log + proceed on partial retrieval
+            log.warning("frame_candidates: %s failed: %s", rf.get("domain"), e)
     return out

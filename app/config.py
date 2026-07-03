@@ -47,6 +47,12 @@ class Settings(BaseSettings):
 
     retrieve_k: int = 8
 
+    # B4 cache — cache entries older than this (days) are treated as misses and re-fetched
+    cache_ttl_days: int = 7
+
+    # B4 Fix-B intent gating — enable/disable relevance filtering
+    fixb_enabled: bool = True
+
     # B12 — 'off' | 'record' | 'replay'. In replay the retrieval clients NEVER hit the network.
     fixture_mode: Literal["off", "record", "replay"] = Field("off", validation_alias="RSB_FIXTURE_MODE")
 

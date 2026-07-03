@@ -1,5 +1,6 @@
+import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -31,6 +32,12 @@ def _domain(raw: dict) -> str | None:
     return cs[0].get("display_name") if cs else None
 
 
+def _cache_key(query: str) -> str:
+    """Normalize query to cache key: lowercase + collapse whitespace, then hash."""
+    normalized = " ".join(query.lower().split())
+    return hashlib.sha1(normalized.encode()).hexdigest()
+
+
 def _parse(raw: dict) -> dict:
     return {
         "id": _norm_id(raw.get("id", "")),
@@ -49,19 +56,28 @@ def _parse(raw: dict) -> dict:
 def _cache_get(conn, query: str):
     if conn is None:
         return None
+    key = _cache_key(query)
     row = conn.execute(
-        "SELECT response_json FROM openalex_cache WHERE query=?", (query,)
+        "SELECT response_json, ts FROM openalex_cache WHERE query=?", (key,)
     ).fetchone()
-    return json.loads(row["response_json"]) if row else None
+    if not row:
+        return None
+    # Check if row is older than TTL
+    ts = datetime.fromisoformat(row["ts"])
+    now = datetime.now(timezone.utc)
+    if now - ts > timedelta(days=settings.cache_ttl_days):
+        return None  # Treat stale rows as misses
+    return json.loads(row["response_json"])
 
 
 def _cache_put(conn, query: str, results: list[dict]) -> None:
     if conn is None:
         return
+    key = _cache_key(query)
     conn.execute(
         "INSERT INTO openalex_cache(query,response_json,ts) VALUES(?,?,?) "
         "ON CONFLICT(query) DO UPDATE SET response_json=excluded.response_json, ts=excluded.ts",
-        (query, json.dumps(results), datetime.now(timezone.utc).isoformat()),
+        (key, json.dumps(results), datetime.now(timezone.utc).isoformat()),
     )
     conn.commit()
 
