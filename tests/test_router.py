@@ -1,6 +1,8 @@
 """B3: route near/far on structure (never text cosine); parallel reframes; systematicity math; far-quota."""
 import json
 
+import pytest
+
 from app import router
 
 _EXT = {"schema_tag": "tipping-point",
@@ -61,3 +63,14 @@ def test_systematicity_math():
     assert router.systematicity([], same) == 0.0
     other = [{"relation": "OTHER_RELATION", "args": []}]
     assert router.systematicity(src, other) == 0.0                  # OTHER contributes nothing
+
+
+def test_systematicity_unknown_middle_breaks_chain():
+    src = [{"relation": "AMPLIFIES", "args": []}, {"relation": "OTHER_RELATION", "args": []},
+           {"relation": "DEPLETES", "args": []}]
+    tgt = [{"relation": "AMPLIFIES", "args": []}, {"relation": "DEPLETES", "args": []}]
+    s = router.systematicity(src, tgt)
+    assert s < 1.0            # a broken chain is not a perfect match
+    assert s > 0.0            # but the isolated known relations still count at half weight
+    # exact: 2 isolated matches at 0.5 over (0.5*2 isolated + 0.5 broken-adjacency penalty) = 2/3
+    assert s == pytest.approx(2 / 3)

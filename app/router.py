@@ -58,6 +58,9 @@ def route(extraction, query_domain, complete) -> dict:
             near = [x for x in near if x != promoted]
             far = [promoted]
             log.info("route: far-quota promoted %s", promoted)
+        else:
+            log.warning("route: far-quota unmet — no promotable domain (near=%s, qd=%s)",
+                        near, query_domain)
     return {"near": near, "far": far}
 
 
@@ -85,14 +88,23 @@ def reframe(query, extraction, domains, complete) -> list[dict]:
 def systematicity(source_skeleton, target_skeleton) -> float:
     """Spec B3: fraction of connected higher-order relations preserved; isolated matches at 0.5."""
     def parts(skel):
-        rels = [s["relation"] for s in (skel or []) if s.get("relation") in structure._KNOWN]
-        bigrams = list(zip(rels, rels[1:]))
-        isolated = rels if not bigrams else []
+        rels = [s.get("relation", "") for s in (skel or [])]
+        # bigrams over the ORIGINAL sequence (skeleton_vector semantics): an unknown middle step
+        # breaks adjacency — it must not manufacture a bigram between relations that were never
+        # actually next to each other
+        bigrams = [(a, b) for a, b in zip(rels, rels[1:])
+                   if a in structure._KNOWN and b in structure._KNOWN]
+        known = [r for r in rels if r in structure._KNOWN]
+        isolated = known if not bigrams else []
         return bigrams, isolated
 
     sb, si = parts(source_skeleton)
     tb, ti = parts(target_skeleton)
-    total = len(sb) + 0.5 * len(si)
+    # broken chain: >=2 known relations yet zero adjacency (unknown steps severed every link).
+    # Rule: one 0.5 denominator penalty for the severed adjacency, so a broken source chain can
+    # never score 1.0 against an intact target chain — isolated matches keep their half weight.
+    broken = not sb and len(si) >= 2
+    total = len(sb) + 0.5 * len(si) + (0.5 if broken else 0.0)
     if total == 0:
         return 0.0
     tb_counts = list(tb)
