@@ -65,12 +65,16 @@ def test_goal_override_lands_in_extraction():
                 '"ungrounded":[{"text":"web fact","kind":"web"}],"trailing_question":null}')
 
     def stub_extract(text, conn, user_id):
+        # Contract-conformant stub: extractor.extract() always returns the FULL dict
+        # (skeleton is a list; schema_lib_version always present) or raises.
         return {
             "schema_tag": "test",
-            "skeleton": "test",
+            "skeleton": [],
+            "role_bindings": {},
             "operator": "lookup",
             "goal": "explain",  # extractor says explain
-            "confidence": {"operator": 0.9, "goal": 0.9}
+            "confidence": {"operator": 0.9, "goal": 0.9},
+            "schema_lib_version": "1",
         }
 
     deps_with_extract = Deps(

@@ -39,6 +39,15 @@ def test_no_extraction_writes_null_fields_and_stays_idempotent():
     assert len(topics) == 1 and topics[0]["schema_tag"] == "cascade"
 
 
+def test_empty_skeleton_is_stored_as_empty_list_not_null():
+    c = _fresh()
+    ext = {**_EXT, "schema_tag": "other", "skeleton": []}
+    kg.write_turn(c, "th1", "q", _GROUNDED, _CANDS, extraction=ext)
+    topic = [n for n in kg.get_graph(c, "th1")["nodes"] if n["kind"] == "topic"][0]
+    assert topic["skeleton_json"] == "[]"      # ran-and-found-nothing is a fact, not a NULL
+    assert topic["schema_tag"] == "other"
+
+
 def test_pipeline_passes_extraction_through():
     from app.pipeline import Deps, run_turn
 

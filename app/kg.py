@@ -59,9 +59,9 @@ def write_turn(conn, thread_id: str, query: str, grounded: list[dict], candidate
     tid = _topic_id(thread_id, query)
     _upsert_node(conn, tid, thread_id, label=query[:60], kind="topic",
                  domain=topic_domain, work_id=None, url=None, user_id=user_id,
-                 schema_tag=extraction.get("schema_tag") if extraction else None,
-                 skeleton_json=json.dumps(extraction.get("skeleton")) if extraction and extraction.get("skeleton") else None,
-                 schema_lib_version=extraction.get("schema_lib_version") if extraction else None)
+                 schema_tag=extraction["schema_tag"] if extraction else None,
+                 skeleton_json=json.dumps(extraction["skeleton"]) if extraction else None,
+                 schema_lib_version=extraction["schema_lib_version"] if extraction else None)
 
     work_domains: list[tuple[str, str]] = []
     for g in grounded:
