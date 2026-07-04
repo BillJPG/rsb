@@ -125,6 +125,54 @@ describe("AnswerCard — marker↔source two-way highlight", () => {
   });
 });
 
+// ── F3 ruling (Task 6): second tap on an already-selected marker opens provenance ─────────────────
+
+describe("AnswerCard — F3 ruling: second tap on an already-selected marker opens provenance", () => {
+  it("first tap only highlights (no onOpenProvenance call); second tap on the SAME already-selected marker calls onOpenProvenance(n) and keeps the highlight", () => {
+    const onOpenProvenance = vi.fn();
+    const payload = basePayload();
+    render(
+      <AnswerCard
+        payload={payload}
+        streaming={false}
+        stageHistory={[]}
+        liveTokens=""
+        onSubmitQuery={noop}
+        onOptInAnalogy={noop}
+        onOpenProvenance={onOpenProvenance}
+      />,
+    );
+    const marker = screen.getByTestId("cite-chip-1");
+
+    fireEvent.click(marker);
+    expect(marker).toHaveAttribute("data-selected", "true");
+    expect(onOpenProvenance).not.toHaveBeenCalled();
+
+    fireEvent.click(marker);
+    expect(onOpenProvenance).toHaveBeenCalledWith(1);
+    expect(marker).toHaveAttribute("data-selected", "true");
+  });
+
+  it("without onOpenProvenance wired, a second tap on the same marker falls back to clearing the highlight (unchanged legacy behavior)", () => {
+    const payload = basePayload();
+    render(
+      <AnswerCard
+        payload={payload}
+        streaming={false}
+        stageHistory={[]}
+        liveTokens=""
+        onSubmitQuery={noop}
+        onOptInAnalogy={noop}
+      />,
+    );
+    const marker = screen.getByTestId("cite-chip-1");
+    fireEvent.click(marker);
+    expect(marker).toHaveAttribute("data-selected", "true");
+    fireEvent.click(marker);
+    expect(marker).toHaveAttribute("data-selected", "false");
+  });
+});
+
 // ── clarify chips ───────────────────────────────────────────────────────────────────────────────
 
 describe("AnswerCard — clarify chips", () => {

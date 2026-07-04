@@ -154,7 +154,7 @@ def thread(tid: str):
     c = _db()
     try:
         rows = c.execute(
-            "SELECT role,content,grounded_json,ungrounded_json,bridge_json,followups_json,"
+            "SELECT id,trace_id,role,content,grounded_json,ungrounded_json,bridge_json,followups_json,"
             "bridge_note,trailing_question,mode,lane,operator,created_at FROM message "
             "WHERE thread_id=? ORDER BY created_at",
             (tid,),

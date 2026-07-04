@@ -264,11 +264,12 @@ export default function App() {
   // {segments,citations} shape. `query` on each assistant turn is paired from the immediately
   // preceding user message (message rows come back in insertion order: user, assistant, user,
   // assistant, ... — the same order `send()` appends them in), so a reloaded card's Fix-A opt-in /
-  // clarify taps can still resubmit the right question. Fields the message row never persisted
-  // (message_id, trace_id, confidence, clarify, extraction) are left undefined/null — AnswerCard
-  // already tolerates a Partial<TurnPayload>; the only user-visible effect is the regenerate button
-  // staying disabled on a reloaded card (no message_id to regenerate from), which is a safe, honest
-  // degradation rather than a crash or a fabricated id.
+  // clarify taps can still resubmit the right question. `message_id`/`trace_id` now come straight
+  // off the row (Task 6: /threads/{tid} SELECT added `id,trace_id`) so the regenerate button is
+  // LIVE on a reloaded card too — older rows from before this passthrough existed simply have no
+  // `id`, so `message_id` stays undefined there and the button degrades to disabled (safe, honest,
+  // never a fabricated id). `confidence`, `clarify`, `extraction` are still never persisted, so
+  // those stay undefined/null.
   const loadThread = async (id: string) => {
     const t = await getThread(id);
     let lastQuery = "";
@@ -280,6 +281,8 @@ export default function App() {
       const { segments, citations } = parseGroundedJson(m.grounded_json);
       const payload: Partial<TurnPayload> = {
         thread_id: id,
+        message_id: m.id,
+        trace_id: m.trace_id ?? undefined,
         mode: (m.mode as Mode) || "joe",
         lane: m.lane,
         operator: m.operator,
@@ -535,6 +538,17 @@ export default function App() {
                     onOptInAnalogy={() => send(turn.query, { optInAnalogy: true })}
                     onClarify={(operator, goal) => send(turn.query, { operator, goal })}
                     onRegenerated={(payload) => appendRegenerated(turn.query, payload)}
+                    // F3 ruling (Task 6): a second tap on an already-selected `[n]` marker opens
+                    // this THIS turn's citation in the provenance panel — resolve n -> work_id
+                    // scoped to this turn's own citations (same per-turn scoping as citedByWork
+                    // above; citation numbers restart at 1 per turn) and switch to the sources tab
+                    // so the panel that just opened is actually visible.
+                    onOpenProvenance={(n) => {
+                      const c = (turn.payload.citations ?? []).find((cc) => cc.n === n);
+                      if (!c?.work_id) return;
+                      setRightTab("sources");
+                      openProvenance(c.work_id, { title: c.title, url: c.doi ? `https://doi.org/${c.doi}` : null });
+                    }}
                   />
                 ),
               )}

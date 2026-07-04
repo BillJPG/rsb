@@ -161,3 +161,62 @@ grounded-complete / bridge-complete against the spec's budget table (module docs
 proxy formulas), and marks breaches. `--enforce` exits 1 on any p95 breach (report-only by default;
 R4 regression wiring is a later task). Run it against the same DB the server writes to — after a
 few real turns, not offline fixtures — to get numbers that mean anything.
+
+## Frontend (Phase 4) — the v2 answer-engine UI
+
+The M0 chat UI (`frontend/`, Vite+React+TS) is reworked to the v2 backend contract as a
+Perplexity-pattern answer engine — same dark-glass design language (`theme.ts`, header / sessions
+sidebar / center chat / right Graph+Sources panel), new **seven-zone `AnswerCard`**
+(`frontend/src/AnswerCard.tsx`) for every assistant turn, live-streamed OR reloaded from
+`/threads/{id}` alike:
+
+1. **Stage line** — live stage label + spinner while streaming (`stage` SSE events); collapses to
+   `answered · lane {A|B|C} · {schema_tag}` on completion, click to expand the full stage history
+   (component state this phase — not trace-backed, see Open Questions).
+2. **Sources row** — horizontal-scroll cards from the `sources` event (OpenAlex DOI cards +
+   web/favicon-dot cards); a `far` chip marks frame-conditioned retrieval. Tap a card, or tap a
+   `[n]` marker in the prose, to two-way highlight the matching side.
+3. **Grounded answer** — token-streamed prose, replaced by validated `{segments, citations}` on the
+   `grounded` event; an orphan `[n]` (not in `citations`) is dropped from display, never rendered;
+   ungrounded/analogy/web items render below with an honest "unproven"/"unverified" label and never
+   carry a `[n]` marker, even a numerically valid one.
+4. **Bridge block** — tinted card (never red), header `analogy · unverified` + far-domain chip +
+   systematicity meter, when a cross-domain bridge is present; **B10 feedback**: independent
+   `Surprising?` / `Useful?` toggles + dismiss, each firing `POST /feedback` with the bridge's
+   `pair_hash` and a lane-derived `surfaced_in` (`laneC`/`laneB`/`laneA_optin`) — live on a
+   freshly-streamed card AND on a reloaded one (`bridge_json` round-trips through `/threads/{id}`).
+   Lane A default (no opt-in yet) shows a "view a cross-domain angle?" affordance here instead.
+   **F3 ruling:** a second tap on an *already-selected* `[n]` citation marker opens that citation in
+   the provenance panel (first tap only highlights).
+5. **Termination** — Joe Sharp ends on an emphasized tappable trailing question ("he hands you the
+   leap"); John Stonk has no separate termination block (the assembled frame is the last grounded
+   segment). Suppressed for the Lane-A default case even in Joe mode (the trailing question still
+   surfaces, just as the primary follow-up, not the emphasized block).
+6. **Follow-ups** — up to 3 chips, Joe's trailing question first and visually primary.
+7. **Footer** — copy-answer (clipboard) and **Regenerate as {other persona}**, calling
+   `POST /chat/regenerate {message_id, mode}`. Live on a fresh turn AND on a reloaded card — a
+   reloaded row's `message_id`/`trace_id` come straight off `/threads/{id}` (Task 6: the SELECT
+   passes through `id`/`trace_id`, not just the JSON blob columns).
+
+Also: clarify chips (operator/goal, tappable, resubmit the same query), a data-driven graph legend
+(domains actually present in the payload, never hardcoded), and a provenance panel (`Provenance.tsx`,
+right panel "Sources" tab or via a graph node click) — full title/DOI/cited-by-segments/show-in-graph
+for any citation, degrading to a title-only entry rather than a dead chip when metadata is thin.
+
+**Run:**
+```bash
+cd rsb/frontend
+npm install
+npm run dev            # vite dev server; proxies /chat,/graph,/threads,/providers,/health,/feedback
+                        # to the backend port set in vite.config.ts (default :8091) — start the
+                        # backend on THAT port, or edit the proxy, not the other way round
+npm run build           # tsc -b (strict) && vite build
+npx vitest run           # 54 tests (api.test.ts, AnswerCard.test.tsx, interactions.test.tsx,
+                          # Provenance.test.tsx, reload.test.tsx) — jsdom + @testing-library/react
+```
+
+**Live-verified 2026-07-04** (real Ollama qwen3.5:9b/27b + real OpenAlex key, headless-chromium
+smoke driving the actual dev-server UI): one Lane-A and one Lane-C query end-to-end, mid-stream
+tokens visible, all seven Lane-C zones rendered with a real bridge + working B10 taps (confirmed a
+`bridge_feedback` row lands via direct SQL check), and a `?t=<thread_id>` reload showing the
+persisted bridge with live taps and a live regenerate button. Screenshots: `docs/p4-smoke/`.

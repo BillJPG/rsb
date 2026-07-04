@@ -244,6 +244,10 @@ export const getGraph = (threadId?: string): Promise<GraphData> =>
 
 export interface RawMessage {
   role: string;
+  /** Task 6: /threads/{tid} passes these through so a RELOADED assistant card can regenerate —
+   *  `id` is the message_id `api.regenerate` needs; `trace_id` mirrors the live TurnPayload shape. */
+  id?: string;
+  trace_id?: string | null;
   content?: string;
   grounded_json?: string | null;
   ungrounded_json?: string | null;

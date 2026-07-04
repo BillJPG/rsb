@@ -44,6 +44,11 @@ export interface AnswerCardProps {
   onClarify?: (operator?: string, goal?: string) => void;
   /** Regenerate-in-other-mode succeeded — caller appends a new assistant card with this payload. */
   onRegenerated?: (payload: TurnPayload) => void;
+  /** F3 ruling (Task 6): tapping an ALREADY-selected `[n]` marker a second time opens the
+   *  provenance panel for that citation instead of clearing the highlight — the first tap always
+   *  just highlights (unchanged). Optional: when absent, a second tap falls back to the prior
+   *  behavior (clear the highlight), so callers that don't wire a provenance panel are unaffected. */
+  onOpenProvenance?: (n: number) => void;
 }
 
 // A local, never-red tint reserved for the bridge block — deliberately NOT derived from either
@@ -66,14 +71,17 @@ function stripMarkersUnconditional(text: string): string {
 
 /** Render grounded prose with `[n]` markers turned into superscript chips — except an orphan
  *  marker (n not present in `citations`), which is dropped (with a console.warn) while the rest
- *  of the sentence is kept intact. Each valid marker is tappable: it drives the shared
- *  `selectedN` state so the matching source card lights up (and a second tap on the SAME n, or a
- *  tap on a different n, clears/replaces the highlight — see `AnswerCard`'s `selectN`). */
+ *  of the sentence is kept intact. Each valid marker is tappable: a first tap drives the shared
+ *  `selectedN` state so the matching source card lights up. F3 ruling (Task 6): a SECOND tap on a
+ *  marker that is ALREADY selected opens the provenance panel for that citation (`onOpenProvenance`)
+ *  instead of clearing the highlight — when no `onOpenProvenance` is wired, the second tap falls
+ *  back to the prior behavior (clear/replace via `onSelectN`, see `AnswerCard`'s `selectN`). */
 function renderMarkedText(
   text: string,
   citations: Citation[],
   selectedN: number | null,
   onSelectN: (n: number) => void,
+  onOpenProvenance?: (n: number) => void,
 ): ReactNode[] {
   const byN = new Map(citations.map((c) => [c.n, c] as const));
   const parts = text.split(/\[(\d+)\]/g);
@@ -94,7 +102,7 @@ function renderMarkedText(
           data-selected={selected ? "true" : "false"}
           role="button"
           title={c.title}
-          onClick={() => onSelectN(n)}
+          onClick={() => (selected && onOpenProvenance ? onOpenProvenance(n) : onSelectN(n))}
           style={{
             fontFamily: T.mono,
             fontSize: 10,
@@ -306,12 +314,14 @@ function GroundedZone({
   liveTokens,
   selectedN,
   onSelectN,
+  onOpenProvenance,
 }: {
   payload: Partial<TurnPayload>;
   streaming: boolean;
   liveTokens: string;
   selectedN: number | null;
   onSelectN: (n: number) => void;
+  onOpenProvenance?: (n: number) => void;
 }) {
   const segments = payload.grounded ?? [];
   const citations = payload.citations ?? [];
@@ -323,7 +333,7 @@ function GroundedZone({
       {segments.length > 0 ? (
         segments.map((seg, i) => (
           <p key={i} style={{ fontSize: 15.5, lineHeight: 1.55, color: T.text, margin: 0 }}>
-            {renderMarkedText(seg.text, citations, selectedN, onSelectN)}
+            {renderMarkedText(seg.text, citations, selectedN, onSelectN, onOpenProvenance)}
           </p>
         ))
       ) : streaming ? (
@@ -843,6 +853,7 @@ export default function AnswerCard({
   onOptInAnalogy,
   onClarify,
   onRegenerated,
+  onOpenProvenance,
 }: AnswerCardProps) {
   // Shared selection for the marker↔source two-way highlight: a single number (or none). Tapping
   // a marker or a source card with the SAME n that's already selected clears it; tapping a
@@ -877,7 +888,14 @@ export default function AnswerCard({
         onSelectN={selectN}
         registerRef={registerSourceRef}
       />
-      <GroundedZone payload={payload} streaming={streaming} liveTokens={liveTokens} selectedN={selectedN} onSelectN={selectN} />
+      <GroundedZone
+        payload={payload}
+        streaming={streaming}
+        liveTokens={liveTokens}
+        selectedN={selectedN}
+        onSelectN={selectN}
+        onOpenProvenance={onOpenProvenance}
+      />
       <BridgeZone payload={payload} sources={sources} onOptInAnalogy={onOptInAnalogy} />
       <TerminationZone payload={payload} onSubmitQuery={onSubmitQuery} />
       <FollowupsZone payload={payload} onSubmitQuery={onSubmitQuery} />

@@ -166,6 +166,8 @@ def test_threads_endpoint_passes_through_bridge_followups_bridge_note(monkeypatc
     c = db.connect(settings.db_path)
     db.init_db(c)  # don't rely on the app's startup lifespan firing under TestClient
     tid = str(uuid.uuid4())
+    mid = str(uuid.uuid4())
+    trace_id = str(uuid.uuid4())
     now = "2026-01-01T00:00:00+00:00"
     c.execute(
         "INSERT INTO thread(id,title,mode,provider,model,created_at) VALUES(?,?,?,?,?,?)",
@@ -175,9 +177,9 @@ def test_threads_endpoint_passes_through_bridge_followups_bridge_note(monkeypatc
               "pair_hash": "abc123"}
     c.execute(
         "INSERT INTO message(id,thread_id,role,content,bridge_json,followups_json,bridge_note,"
-        "created_at) VALUES(?,?,?,?,?,?,?,?)",
-        (str(uuid.uuid4()), tid, "assistant", None, json.dumps(bridge),
-         json.dumps(["a", "b"]), None, now),
+        "trace_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+        (mid, tid, "assistant", None, json.dumps(bridge),
+         json.dumps(["a", "b"]), None, trace_id, now),
     )
     c.commit()
     c.close()
@@ -186,6 +188,10 @@ def test_threads_endpoint_passes_through_bridge_followups_bridge_note(monkeypatc
     resp = client.get(f"/threads/{tid}")
     assert resp.status_code == 200
     msg = resp.json()["messages"][0]
+    # Phase 4 Task 6: /threads/{tid} also passes through `id`/`trace_id` so the frontend can wire
+    # the regenerate button (api.regenerate needs message_id) on a RELOADED card, not just a live one.
+    assert msg["id"] == mid
+    assert msg["trace_id"] == trace_id
     assert json.loads(msg["bridge_json"]) == bridge
     assert json.loads(msg["followups_json"]) == ["a", "b"]
     assert msg["bridge_note"] is None

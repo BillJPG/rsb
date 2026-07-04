@@ -9,9 +9,13 @@ import App from "./App";
 
 vi.mock("./api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api")>();
-  return { ...actual, sendFeedback: vi.fn().mockResolvedValue(undefined) };
+  return {
+    ...actual,
+    sendFeedback: vi.fn().mockResolvedValue(undefined),
+    regenerate: vi.fn().mockResolvedValue({ thread_id: "t1", message_id: "new1", trace_id: "tr-new", mode: "john", lane: "C", operator: "compare", confidence: 0.8, grounded: [], citations: [], ungrounded: [], bridge: null, bridge_note: null, trailing_question: null, related_followups: [], clarify: null, analogy_opt_in: false, extraction: null, graph: { nodes: [], edges: [] } }),
+  };
 });
-import { sendFeedback } from "./api";
+import { sendFeedback, regenerate } from "./api";
 
 // react-force-graph-2d drives an actual <canvas> 2D context, which jsdom doesn't implement (it
 // throws deep inside the force-graph/kapsule internals, not something this app owns or can
@@ -51,6 +55,8 @@ const THREAD_DETAIL = {
     { role: "user", content: "Do reefs collapse like markets?" },
     {
       role: "assistant",
+      id: "msg-v2-1",
+      trace_id: "trace-v2-1",
       grounded_json: JSON.stringify({
         segments: [{ text: "Reefs bleach under thermal stress [1].", citations: [1] }],
         citations: [{ n: 1, work_id: "W1", doi: "10.1/x", title: "Reef Stress Study" }],
@@ -138,6 +144,23 @@ describe("thread reload", () => {
 
     // old-shape row: renders (via parseGroundedJson's array-tolerance) without throwing.
     expect(screen.getByText("Legacy grounded fact.")).toBeInTheDocument();
+  });
+
+  it("Task 6: the regenerate button on a RELOADED assistant card is live and calls api.regenerate with the row's own id", async () => {
+    mockFetch();
+    render(<App />);
+
+    fireEvent.click(await screen.findByText("Reefs vs markets"));
+    await screen.findByText(/Reefs bleach under thermal stress/);
+
+    // Two assistant cards reload (the v2 row + the legacy row) — each gets its own regenerate
+    // button; the v2 row's (first) is live (has an id), the legacy row's stays disabled (no id).
+    const regenBtns = screen.getAllByTestId("regenerate-btn");
+    const [v2RegenBtn, legacyRegenBtn] = regenBtns;
+    expect(v2RegenBtn).not.toBeDisabled();
+    expect(legacyRegenBtn).toBeDisabled();
+    fireEvent.click(v2RegenBtn);
+    await waitFor(() => expect(regenerate).toHaveBeenCalledWith("msg-v2-1", "john"));
   });
 
   it("F5: clicking a work node in the graph opens its provenance panel (title + show-in-graph)", async () => {
