@@ -409,6 +409,16 @@ def regenerate(conn, *, message_id: str, mode: str, user_id: str = "local", deps
     query = qrow["content"]
 
     stages = {s["stage"]: s for s in trace.get_trace(conn, trace_id)}
+
+    # A condensed turn cached its retrieval/extraction under the EFFECTIVE query — regenerate must
+    # re-synthesize on that same text, not the raw follow-up on the user row. Older traces (no
+    # condense span) fall back to the raw text unchanged.
+    condense_stage = stages.get("condense")
+    if condense_stage is not None:
+        eff = (condense_stage["output"] or {}).get("effective")
+        if eff:
+            query = eff
+
     retrieve_stage = stages.get("retrieve")
     extract_stage = stages.get("extract")
     if retrieve_stage is None or extract_stage is None:

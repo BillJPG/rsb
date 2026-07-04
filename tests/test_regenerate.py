@@ -66,6 +66,12 @@ def _fresh():
     return c
 
 
+def _db_fresh():
+    c = db.connect(":memory:")
+    db.init_db(c)
+    return c
+
+
 def test_regenerate_switches_mode_with_no_new_retrieval_or_extraction():
     conn = _fresh()
     out = turn.run(conn, query="why do reefs collapse", mode="joe", deps=_deps())
@@ -237,3 +243,33 @@ def test_regenerate_opted_in_lane_a_does_not_reoffer_analogy():
                              deps=_poisoned_deps())
     assert result["analogy_opt_in"] is False             # delivered once — don't re-offer
     assert result["bridge"] is not None                  # re-run reused the cached routing artifacts
+
+
+def test_regenerate_uses_condensed_query_from_trace():
+    """A turn whose original query was condensed must regenerate on the CONDENSED text (matching the
+    cached candidates), not the raw follow-up from the user row."""
+    from app.config import settings
+
+    seen = {}
+
+    def complete(messages, **kw):
+        p = messages[-1]["content"]
+        if "Rewrite the LAST question" in p:
+            return "why do coral reefs collapse abruptly?"
+        if '"lane"' in p:
+            return '{"lane":"A","operator":"lookup","confidence":0.95}'
+        # grounded pass: record which query text reached synth (the QUERY: line)
+        if "QUERY:" in p:
+            seen["synth_q"] = p.split("QUERY:")[1].split("\n")[0].strip()
+        return "Grounded prose [1]."
+
+    c = _db_fresh()
+    deps = Deps(retrieve=lambda q, k, cn: list(_BASE), complete=complete,
+                extract=lambda t, cn, u: dict(_EXT), thread_conn=lambda: None)
+    first = turn.run(c, query="what is coral bleaching?", deps=deps)
+    tid = first["thread_id"]
+    second = turn.run(c, query="Where else might this show up?", thread_id=tid, deps=deps)
+
+    seen.clear()
+    turn.regenerate(c, message_id=second["message_id"], mode="john", deps=deps)
+    assert seen["synth_q"] == "why do coral reefs collapse abruptly?"
