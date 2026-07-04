@@ -361,6 +361,98 @@ describe("AnswerCard — Joe termination + primary followup", () => {
   });
 });
 
+describe("AnswerCard — sources row (year, far chip, ungrounded-web fallback)", () => {
+  it("renders the source's year when present, on a live `sources` card", () => {
+    const payload = basePayload();
+    render(
+      <AnswerCard
+        payload={payload}
+        sources={[{ n: 1, work_id: "W1", title: "Ice Sheet Dynamics", url: "https://x", domain: "finance", source: "openalex", year: 2019 }]}
+        streaming={false}
+        stageHistory={[]}
+        liveTokens=""
+        onSubmitQuery={noop}
+        onOptInAnalogy={noop}
+      />,
+    );
+    expect(screen.getByTestId("source-year")).toHaveTextContent("2019");
+  });
+
+  it("does not render a year chip when year is absent", () => {
+    const payload = basePayload();
+    render(
+      <AnswerCard
+        payload={payload}
+        sources={[{ n: 1, work_id: "W1", title: "Ice Sheet Dynamics", url: "https://x", domain: "finance", source: "openalex" }]}
+        streaming={false}
+        stageHistory={[]}
+        liveTokens=""
+        onSubmitQuery={noop}
+        onOptInAnalogy={noop}
+      />,
+    );
+    expect(screen.queryByTestId("source-year")).toBeNull();
+  });
+
+  it("shows the `far` chip from the real `conditioning` field (frame-conditioned retrieval)", () => {
+    const payload = basePayload();
+    render(
+      <AnswerCard
+        payload={payload}
+        sources={[{ n: 1, work_id: "W1", title: "Ice Sheet Dynamics", url: "https://x", domain: "finance", source: "openalex", conditioning: "frame" }]}
+        streaming={false}
+        stageHistory={[]}
+        liveTokens=""
+        onSubmitQuery={noop}
+        onOptInAnalogy={noop}
+      />,
+    );
+    expect(screen.getByTestId("far-chip")).toBeInTheDocument();
+  });
+
+  it("no far chip for base-conditioned (non-frame) sources", () => {
+    const payload = basePayload();
+    render(
+      <AnswerCard
+        payload={payload}
+        sources={[{ n: 1, work_id: "W1", title: "Ice Sheet Dynamics", url: "https://x", domain: "finance", source: "openalex", conditioning: "base" }]}
+        streaming={false}
+        stageHistory={[]}
+        liveTokens=""
+        onSubmitQuery={noop}
+        onOptInAnalogy={noop}
+      />,
+    );
+    expect(screen.queryByTestId("far-chip")).toBeNull();
+  });
+
+  it("reload fallback (no `sources` prop) derives cards from citations PLUS ungrounded web items — not citations-only", () => {
+    const payload = basePayload({
+      citations: [{ n: 1, work_id: "W1", doi: "10.1/x", title: "Ice Sheet Dynamics" }],
+      ungrounded: [
+        { text: "A blog post claims the same trend.", kind: "web" },
+        { text: "This reads like a stretch.", kind: "analogy" },
+      ],
+    });
+    render(
+      <AnswerCard
+        payload={payload}
+        streaming={false}
+        stageHistory={[]}
+        liveTokens=""
+        onSubmitQuery={noop}
+        onOptInAnalogy={noop}
+      />,
+    );
+    // the citation-derived card is still there
+    expect(screen.getByTestId("source-card-1")).toBeInTheDocument();
+    // PLUS one fallback card for the ungrounded WEB item (the analogy item must NOT get a card)
+    const sourcesZone = screen.getByTestId("az-sources");
+    const webCards = sourcesZone.querySelectorAll('[data-testid^="source-card-web-"]');
+    expect(webCards).toHaveLength(1);
+  });
+});
+
 describe("AnswerCard — footer", () => {
   it("shows a regenerate-in-other-mode button, disabled while streaming", () => {
     const payload = basePayload({ mode: "joe" });

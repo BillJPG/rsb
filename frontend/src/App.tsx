@@ -5,34 +5,28 @@ import {
   getProviders,
   getThread,
   getThreads,
+  parseGroundedJson,
   streamChat,
+  type Bridge,
+  type Citation,
   type GNode,
   type GraphData,
-  type Grounded,
   type ProviderInfo,
   type SourceCard,
   type ThreadRow,
   type TurnPayload,
-  type Ungrounded,
 } from "./api";
 import GraphPanel from "./GraphPanel";
+import Provenance, { type ProvenanceTarget } from "./Provenance";
 import { PERSONAS, T, domainColor } from "./theme";
 
 type Mode = "john" | "joe";
-// Two assistant shapes coexist during Phase 4: `legacy` is the pre-v2 flat render (still used by
-// thread RELOAD until Task 5 rewires it — must not break); `v2` is the new seven-zone AnswerCard
-// shape, fed progressively from SSE events as a turn streams in.
+// Every assistant turn — live-streamed OR reloaded from `/threads/{tid}` — is this ONE shape: the
+// seven-zone AnswerCard. Reload (Task 5) builds it via `parseGroundedJson`, the SAME parser a live
+// turn's `grounded` SSE event implicitly matches, so a reloaded row and a freshly-streamed row are
+// indistinguishable to AnswerCard — there is no separate "legacy" render path to keep in sync.
 type Turn =
   | { role: "user"; text: string }
-  | {
-      role: "assistant";
-      kind: "legacy";
-      mode: Mode;
-      lane?: string;
-      grounded: Grounded[];
-      ungrounded: Ungrounded[];
-      tq?: string | null;
-    }
   | {
       role: "assistant";
       kind: "v2";
@@ -45,6 +39,20 @@ type Turn =
       sources: SourceCard[];
     };
 type V2Turn = Extract<Turn, { role: "assistant"; kind: "v2" }>;
+
+/** Tolerant JSON.parse for the OTHER message-row JSON columns (bridge_json/ungrounded_json/
+ *  followups_json) — same never-throw contract as `parseGroundedJson`, just without a shape to
+ *  reconcile (these columns only ever had one shape). A garbled row degrades to `fallback` instead
+ *  of crashing thread reload. */
+function safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    console.warn("safeParseJson: invalid JSON, using fallback", raw);
+    return fallback;
+  }
+}
 
 const Svg = ({
   size = 16,
@@ -110,6 +118,9 @@ export default function App() {
   const [openMenu, setOpenMenu] = useState<"" | "mode" | "provider" | "model">("");
   const [selNode, setSelNode] = useState<GNode | null>(null);
   const [search, setSearch] = useState("");
+  // F3 provenance panel: which work_id's provenance is currently open (right panel, "sources" tab
+  // — also reachable by clicking a work node on the "graph" tab, see GraphPanel's onSelect below).
+  const [provTarget, setProvTarget] = useState<ProvenanceTarget | null>(null);
 
   useEffect(() => {
     getProviders()
@@ -248,24 +259,56 @@ export default function App() {
     setSelNode(null);
   };
 
+  // Reload builds the SAME v2 shape a live turn builds, via `parseGroundedJson` — the one parser
+  // that already tolerates the old flat-array grounded_json shape (Task 2) as well as the current
+  // {segments,citations} shape. `query` on each assistant turn is paired from the immediately
+  // preceding user message (message rows come back in insertion order: user, assistant, user,
+  // assistant, ... — the same order `send()` appends them in), so a reloaded card's Fix-A opt-in /
+  // clarify taps can still resubmit the right question. Fields the message row never persisted
+  // (message_id, trace_id, confidence, clarify, extraction) are left undefined/null — AnswerCard
+  // already tolerates a Partial<TurnPayload>; the only user-visible effect is the regenerate button
+  // staying disabled on a reloaded card (no message_id to regenerate from), which is a safe, honest
+  // degradation rather than a crash or a fabricated id.
   const loadThread = async (id: string) => {
     const t = await getThread(id);
-    setTurns(
-      t.messages.map((m): Turn =>
-        m.role === "user"
-          ? { role: "user", text: m.content || "" }
-          : {
-              role: "assistant",
-              kind: "legacy",
-              mode: (m.mode as Mode) || "joe",
-              lane: m.lane,
-              grounded: JSON.parse(m.grounded_json || "[]"),
-              ungrounded: JSON.parse(m.ungrounded_json || "[]"),
-              tq: m.trailing_question,
-            },
-      ),
-    );
+    let lastQuery = "";
+    const nextTurns: Turn[] = t.messages.map((m): Turn => {
+      if (m.role === "user") {
+        lastQuery = m.content || "";
+        return { role: "user", text: lastQuery };
+      }
+      const { segments, citations } = parseGroundedJson(m.grounded_json);
+      const payload: Partial<TurnPayload> = {
+        thread_id: id,
+        mode: (m.mode as Mode) || "joe",
+        lane: m.lane,
+        operator: m.operator,
+        grounded: segments,
+        citations,
+        ungrounded: safeParseJson<{ text: string; kind: string }[]>(m.ungrounded_json, []),
+        bridge: safeParseJson<Bridge | null>(m.bridge_json, null),
+        bridge_note: m.bridge_note ?? null,
+        trailing_question: m.trailing_question ?? null,
+        related_followups: safeParseJson<string[]>(m.followups_json, []),
+        clarify: null,
+        analogy_opt_in: false,
+        extraction: null,
+      };
+      return {
+        role: "assistant",
+        kind: "v2",
+        query: lastQuery,
+        payload,
+        streaming: false,
+        stageHistory: [],
+        liveTokens: "",
+        sources: [],
+      };
+    });
+    setTurns(nextTurns);
     setThreadId(id);
+    setSelNode(null);
+    setProvTarget(null);
     getGraph(id).then(setGraph).catch(() => {});
   };
 
@@ -287,9 +330,70 @@ export default function App() {
     () => graph.nodes.filter((n) => n.kind === "work"),
     [graph],
   );
+  // F5: legend derived from the domains ACTUALLY present in this thread's graph, never a hardcoded
+  // finance/ecology pair — a thread whose works land in, say, "public health" and "materials
+  // science" must show exactly those two, not the two domains this demo happened to be built on.
+  const legendDomains = useMemo(() => {
+    const set = new Set<string>();
+    for (const n of graph.nodes) if (n.domain) set.add(n.domain);
+    return Array.from(set).sort();
+  }, [graph]);
   const filteredThreads = threads.filter((t) =>
     (t.title || "").toLowerCase().includes(search.toLowerCase()),
   );
+
+  // F3 provenance: work_id -> grounded-segment texts that cite it, across every turn in the thread.
+  // Citation numbers are scoped to the turn that assigned them (synth.number_candidates restarts
+  // at 1 per turn), so this resolves `n -> work_id` PER TURN before matching — a global n->work_id
+  // table would silently cross-wire two different turns' citation #1.
+  const citedByWork = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const t of turns) {
+      if (t.role !== "assistant") continue;
+      const citations = t.payload.citations ?? [];
+      for (const seg of t.payload.grounded ?? []) {
+        for (const n of seg.citations) {
+          const c = citations.find((cc) => cc.n === n);
+          if (!c?.work_id) continue;
+          const arr = map.get(c.work_id) ?? [];
+          arr.push(seg.text);
+          map.set(c.work_id, arr);
+        }
+      }
+    }
+    return map;
+  }, [turns]);
+
+  // Resolves a work_id into a provenance target from whatever's actually in app state — a matching
+  // Citation (title/doi) from any turn, a matching live `sources` card (year), a matching graph
+  // node (label/url as last-resort fallback). No dead chips (F3 AC): missing metadata degrades to
+  // a title-only panel (Provenance.tsx renders every field as optional) rather than failing to open.
+  const openProvenance = (workId: string, fallback: { title?: string | null; url?: string | null }) => {
+    let title = fallback.title || workId;
+    let doi: string | null = null;
+    let year: number | null = null;
+    let url: string | null = fallback.url ?? null;
+    for (const t of turns) {
+      if (t.role !== "assistant") continue;
+      const c: Citation | undefined = (t.payload.citations ?? []).find((cc) => cc.work_id === workId);
+      if (c) {
+        title = c.title || title;
+        doi = c.doi ?? doi;
+      }
+      const s = (t.sources ?? []).find((ss) => ss.work_id === workId);
+      if (s) {
+        title = s.title || title;
+        year = s.year ?? year;
+        url = s.url ?? url;
+      }
+    }
+    setProvTarget({ workId, title, doi, year, url });
+  };
+
+  const showInGraph = (workId: string) => {
+    setRightTab("graph");
+    setSelNode(graph.nodes.find((n) => n.work_id === workId) ?? null);
+  };
 
   return (
     <div
@@ -419,8 +523,6 @@ export default function App() {
                   <div key={i} style={{ display: "flex", justifyContent: "flex-end" }}>
                     <div style={{ maxWidth: "66%", background: "rgba(70,108,180,0.26)", border: "1px solid rgba(110,150,220,0.3)", color: "#dfe8fb", padding: "11px 15px", borderRadius: "16px 16px 4px 16px", fontSize: 15, lineHeight: 1.45 }}>{turn.text}</div>
                   </div>
-                ) : turn.kind === "legacy" ? (
-                  <PersonaCard key={i} turn={turn} />
                 ) : (
                   <AnswerCard
                     key={i}
@@ -549,21 +651,42 @@ export default function App() {
             {rightTab === "graph" ? (
               <div style={{ flex: 1, display: "flex", flexDirection: "column", padding: "8px 14px 16px", minHeight: 0 }}>
                 <div style={{ ...MONO_LABEL, padding: "6px 4px 8px" }}>knowledge graph</div>
-                <GraphPanel graph={graph} onSelect={setSelNode} />
-                {selNode && (
-                  <div style={{ border: "1px solid rgba(255,255,255,0.14)", borderRadius: 9, padding: "8px 11px", fontSize: 11, lineHeight: 1.5, background: "rgba(21,21,24,0.95)", marginTop: 8 }}>
-                    <div style={{ fontWeight: 600 }}>{selNode.label}</div>
-                    <div style={{ color: T.faint, fontFamily: T.mono, fontSize: 9.5 }}>
-                      {selNode.kind} · {selNode.domain || "—"}
-                    </div>
-                    {selNode.url && (
-                      <a href={selNode.url} target="_blank" rel="noopener noreferrer" style={{ color: "#8fbce6", fontSize: 11 }}>open source →</a>
-                    )}
+                <GraphPanel
+                  graph={graph}
+                  onSelect={(n) => {
+                    setSelNode(n);
+                    // F5 AC: node click -> provenance panel for WORK nodes specifically (a topic
+                    // node has no scholarly metadata to show — it keeps the plain info box below).
+                    if (n && n.kind === "work" && n.work_id) {
+                      openProvenance(n.work_id, { title: n.label, url: n.url });
+                    } else {
+                      setProvTarget(null);
+                    }
+                  }}
+                />
+                {selNode && selNode.kind === "work" && provTarget ? (
+                  <div style={{ marginTop: 8 }}>
+                    <Provenance target={provTarget} citedBy={citedByWork.get(provTarget.workId ?? "") ?? []} onShowInGraph={showInGraph} />
                   </div>
+                ) : (
+                  selNode && (
+                    <div style={{ border: "1px solid rgba(255,255,255,0.14)", borderRadius: 9, padding: "8px 11px", fontSize: 11, lineHeight: 1.5, background: "rgba(21,21,24,0.95)", marginTop: 8 }}>
+                      <div style={{ fontWeight: 600 }}>{selNode.label}</div>
+                      <div style={{ color: T.faint, fontFamily: T.mono, fontSize: 9.5 }}>
+                        {selNode.kind} · {selNode.domain || "—"}
+                      </div>
+                      {selNode.url && (
+                        <a href={selNode.url} target="_blank" rel="noopener noreferrer" style={{ color: "#8fbce6", fontSize: 11 }}>open source →</a>
+                      )}
+                    </div>
+                  )
                 )}
-                <div style={{ display: "flex", gap: 14, padding: "12px 4px 0", fontSize: 11, color: "rgba(237,237,239,0.6)", flexWrap: "wrap" }}>
-                  <Legend color={domainColor("finance")} label="finance" />
-                  <Legend color={domainColor("ecology")} label="ecology" />
+                <div data-testid="graph-legend" style={{ display: "flex", gap: 14, padding: "12px 4px 0", fontSize: 11, color: "rgba(237,237,239,0.6)", flexWrap: "wrap" }}>
+                  {legendDomains.length === 0 ? (
+                    <span style={{ color: T.faint }}>no domains yet</span>
+                  ) : (
+                    legendDomains.map((d) => <Legend key={d} color={domainColor(d)} label={d} />)
+                  )}
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
                     <span style={{ width: 16, borderTop: "1.6px dashed #e8724a" }} />bridge
                   </span>
@@ -571,25 +694,63 @@ export default function App() {
               </div>
             ) : (
               <div style={{ flex: 1, overflow: "auto", padding: "8px 14px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
-                <div style={{ ...MONO_LABEL, padding: "6px 4px 4px" }}>project sources</div>
-                {sources.length === 0 && <div style={{ fontSize: 12, color: T.faint, padding: 6 }}>Grounded works will appear here as you ask.</div>}
-                {sources.map((f) => (
-                  <a key={f.id} href={f.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none", color: "inherit", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 12, padding: "11px 12px", background: "rgba(255,255,255,0.02)", display: "flex", gap: 11 }}>
-                    <div style={{ width: 32, height: 32, flex: "none", borderRadius: 9, background: "rgba(91,155,213,0.14)", color: "#8fbce6", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                      <Svg size={15} sw={1.8}>
-                        <path d="M14 3v5h5" />
-                        <path d="M6 3h8l5 5v11a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1z" />
-                      </Svg>
+                {provTarget ? (
+                  <>
+                    <div
+                      data-testid="prov-back"
+                      role="button"
+                      onClick={() => setProvTarget(null)}
+                      style={{ ...MONO_LABEL, cursor: "pointer", padding: "6px 4px" }}
+                    >
+                      ← all sources
                     </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600 }}>{f.label}</div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, paddingTop: 4 }}>
-                        <span style={{ fontFamily: T.mono, fontSize: 9.5, color: "rgba(237,237,239,0.55)", border: "1px solid rgba(255,255,255,0.14)", borderRadius: 5, padding: "2px 6px" }}>OpenAlex</span>
-                        <span style={{ fontSize: 10.5, color: domainColor(f.domain), fontFamily: T.mono }}>{f.domain}</span>
+                    <Provenance
+                      target={provTarget}
+                      citedBy={citedByWork.get(provTarget.workId ?? "") ?? []}
+                      onShowInGraph={showInGraph}
+                      onClose={() => setProvTarget(null)}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <div style={{ ...MONO_LABEL, padding: "6px 4px 4px" }}>project sources</div>
+                    {sources.length === 0 && <div style={{ fontSize: 12, color: T.faint, padding: 6 }}>Grounded works will appear here as you ask.</div>}
+                    {sources.map((f) => (
+                      <div
+                        key={f.id}
+                        role="button"
+                        data-testid={`right-source-${f.work_id || f.id}`}
+                        onClick={() => f.work_id && openProvenance(f.work_id, { title: f.label, url: f.url })}
+                        style={{ cursor: "pointer", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 12, padding: "11px 12px", background: "rgba(255,255,255,0.02)", display: "flex", gap: 11 }}
+                      >
+                        <div style={{ width: 32, height: 32, flex: "none", borderRadius: 9, background: "rgba(91,155,213,0.14)", color: "#8fbce6", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                          <Svg size={15} sw={1.8}>
+                            <path d="M14 3v5h5" />
+                            <path d="M6 3h8l5 5v11a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1z" />
+                          </Svg>
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 13, fontWeight: 600 }}>{f.label}</div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, paddingTop: 4 }}>
+                            <span style={{ fontFamily: T.mono, fontSize: 9.5, color: "rgba(237,237,239,0.55)", border: "1px solid rgba(255,255,255,0.14)", borderRadius: 5, padding: "2px 6px" }}>OpenAlex</span>
+                            <span style={{ fontSize: 10.5, color: domainColor(f.domain), fontFamily: T.mono }}>{f.domain}</span>
+                            {f.url && (
+                              <a
+                                href={f.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                style={{ fontSize: 10.5, color: "#8fbce6" }}
+                              >
+                                open ↗
+                              </a>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </a>
-                ))}
+                    ))}
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -672,89 +833,3 @@ function Picker({
   );
 }
 
-function PersonaCard({ turn }: { turn: Extract<Turn, { role: "assistant"; kind: "legacy" }> }) {
-  const p = PERSONAS[turn.mode];
-  const analogies = turn.ungrounded.filter((u) => u.kind === "analogy");
-  const webs = turn.ungrounded.filter((u) => u.kind === "web");
-  return (
-    <div style={{ border: "1px solid rgba(255,255,255,0.09)", borderRadius: 16, background: T.cardBg, overflow: "hidden" }}>
-      <div style={{ padding: "22px 24px", display: "flex", flexDirection: "column", gap: 13 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ width: 32, height: 32, borderRadius: 9, background: p.accentSoft, color: p.accent, display: "flex", alignItems: "center", justifyContent: "center" }}>{personaGlyph(turn.mode)}</div>
-            <div style={{ lineHeight: 1.2 }}>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>{p.name}</div>
-              <div style={{ fontSize: 11, color: T.muted }}>{p.role}</div>
-            </div>
-          </div>
-          <div style={{ fontFamily: T.mono, fontSize: 10.5, color: T.muted, border: "1px solid rgba(255,255,255,0.12)", borderRadius: 20, padding: "5px 11px" }}>
-            {turn.lane ? `Lane ${turn.lane}` : p.lane}
-          </div>
-        </div>
-
-        {/* grounded */}
-        {turn.grounded.length > 0 ? (
-          <>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: T.grounded, fontFamily: T.mono }}>
-              <Svg size={13}>
-                <path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" />
-                <path d="M9 12l2 2 4-4" />
-              </Svg>
-              grounded
-            </div>
-            {turn.grounded.map((g, i) => (
-              <div key={i} style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                <div style={{ fontSize: 16, lineHeight: 1.55, color: "#e6e6e8" }}>{g.text}</div>
-                <a href={g.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 8, alignSelf: "flex-start", background: "rgba(30,58,110,0.5)", border: "1px solid rgba(91,155,213,0.4)", color: "#a8c8f0", padding: "8px 13px", borderRadius: 10, fontSize: 12.5, fontWeight: 500 }}>
-                  <Svg size={14} sw={1.8}>
-                    <path d="M14 3v5h5" />
-                    <path d="M6 3h8l5 5v11a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1z" />
-                  </Svg>
-                  OpenAlex · {g.cite}
-                </a>
-              </div>
-            ))}
-          </>
-        ) : (
-          <div style={{ fontSize: 13, color: T.faint, fontStyle: "italic" }}>
-            No grounded works retrieved for this turn (set OPENALEX_API_KEY, or the query returned no hits).
-          </div>
-        )}
-      </div>
-
-      {/* ungrounded — the honesty split: label + subtle tint, NOT a red warning */}
-      {analogies.map((u, i) => (
-        <div key={`a${i}`} style={{ borderTop: `1px solid ${T.hair}`, background: "rgba(255,255,255,0.02)", padding: "14px 18px", display: "flex", flexDirection: "column", gap: 7 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, ...MONO_LABEL }}>
-            <Svg size={13} sw={1.8}>
-              <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
-            </Svg>
-            analogy · unproven
-          </div>
-          <div style={{ fontSize: 13.5, lineHeight: 1.5, color: "rgba(237,237,239,0.82)" }}>{u.text}</div>
-        </div>
-      ))}
-      {webs.length > 0 && (
-        <div style={{ borderTop: `1px solid ${T.hair}`, padding: "10px 18px", display: "flex", flexDirection: "column", gap: 4 }}>
-          <div style={MONO_LABEL}>web · unverified</div>
-          {webs.map((u, i) => (
-            <div key={`w${i}`} style={{ fontSize: 12.5, lineHeight: 1.5, color: "rgba(237,237,239,0.7)" }}>{u.text}</div>
-          ))}
-        </div>
-      )}
-
-      {/* Joe's trailing question — hands the leap back to the user */}
-      {turn.tq && (
-        <div style={{ borderTop: `1px solid ${T.hair}`, padding: "14px 18px", display: "flex", gap: 10, alignItems: "flex-start" }}>
-          <div style={{ color: p.accent, flex: "none", paddingTop: 1 }}>
-            <Svg size={16}>
-              <path d="M9 10l-5 5 5 5" />
-              <path d="M4 15h11a5 5 0 005-5V4" />
-            </Svg>
-          </div>
-          <div style={{ fontSize: 13.5, lineHeight: 1.5 }}>{turn.tq}</div>
-        </div>
-      )}
-    </div>
-  );
-}

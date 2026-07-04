@@ -193,12 +193,17 @@ function StageZone({
 function SourcesZone({
   sources,
   citations,
+  ungrounded,
   selectedN,
   onSelectN,
   registerRef,
 }: {
   sources?: SourceCard[];
   citations: Citation[];
+  /** Reload (thread history) never replays the `sources` SSE event, so the fallback below is the
+   *  ONLY place a web-sourced ungrounded item ever gets a card on reload — it used to be dead code
+   *  (citations-only), silently dropping every web source once a thread was reloaded. */
+  ungrounded: { text: string; kind: string }[];
   selectedN: number | null;
   onSelectN: (n: number) => void;
   registerRef: (n: number | null, el: HTMLElement | null) => void;
@@ -206,14 +211,26 @@ function SourcesZone({
   const cards: SourceCard[] =
     sources && sources.length > 0
       ? sources
-      : citations.map((c) => ({
-          n: c.n,
-          work_id: c.work_id,
-          title: c.title,
-          url: c.doi ? `https://doi.org/${c.doi}` : null,
-          domain: null,
-          source: "openalex",
-        }));
+      : [
+          ...citations.map((c): SourceCard => ({
+            n: c.n,
+            work_id: c.work_id,
+            title: c.title,
+            url: c.doi ? `https://doi.org/${c.doi}` : null,
+            domain: null,
+            source: "openalex",
+          })),
+          ...ungrounded
+            .filter((u) => u.kind === "web")
+            .map((u): SourceCard => ({
+              n: null,
+              work_id: null,
+              title: u.text,
+              url: null,
+              domain: "web",
+              source: "web",
+            })),
+        ];
 
   return (
     <div data-testid="az-sources" style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 2 }}>
@@ -222,9 +239,6 @@ function SourcesZone({
       )}
       {cards.map((c, i) => {
         const isWeb = c.source === "web" || !c.work_id;
-        // `conditioning` isn't on the wire type today (backend drops it before emit — see api.ts
-        // Task 2 notes); this reads it defensively so the `far` chip lights up the moment it is.
-        const conditioning = (c as SourceCard & { conditioning?: string }).conditioning;
         const selected = c.n != null && selectedN === c.n;
         return (
           <a
@@ -260,7 +274,7 @@ function SourcesZone({
               ) : (
                 <span style={{ fontFamily: T.mono, fontSize: 9, color: "#8fbce6" }}>DOI</span>
               )}
-              {conditioning === "frame" && (
+              {c.conditioning === "frame" && (
                 <span
                   data-testid="far-chip"
                   style={{ ...MONO_LABEL, fontSize: 8, border: "1px solid rgba(255,255,255,0.18)", borderRadius: 4, padding: "1px 4px" }}
@@ -272,6 +286,11 @@ function SourcesZone({
             <div style={{ fontSize: 12, fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {isWeb ? c.domain || "web" : c.title || c.work_id || "untitled"}
             </div>
+            {!isWeb && c.year != null && (
+              <div data-testid="source-year" style={{ fontFamily: T.mono, fontSize: 9.5, color: T.faint }}>
+                {c.year}
+              </div>
+            )}
           </a>
         );
       })}
@@ -853,6 +872,7 @@ export default function AnswerCard({
       <SourcesZone
         sources={sources}
         citations={payload.citations ?? []}
+        ungrounded={payload.ungrounded ?? []}
         selectedN={selectedN}
         onSelectN={selectN}
         registerRef={registerSourceRef}

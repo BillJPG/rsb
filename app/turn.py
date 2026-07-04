@@ -130,7 +130,8 @@ def run(
     numbered = synth.number_candidates(cands)
     _emit({"event": "sources", "sources": [
         {"n": c.get("n"), "work_id": c.get("work_id"), "title": c.get("title"),
-         "url": c.get("url"), "domain": c.get("domain"), "source": c.get("source")}
+         "url": c.get("url"), "domain": c.get("domain"), "source": c.get("source"),
+         "year": c.get("year"), "conditioning": c.get("conditioning")}
         for c in numbered]})
 
     # ---- synthesize: PHASE A (grounded prose, streamed) ------------------------------------------

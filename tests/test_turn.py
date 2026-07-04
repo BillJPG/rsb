@@ -69,6 +69,20 @@ def test_event_order_contract():
     assert core == ["sources", "grounded", "termination", "followups", "done"]
 
 
+def test_sources_event_carries_year_and_conditioning():
+    """F2 sources-row AC (title, first author + year) + the `far` chip both need real fields on the
+    wire — the sources event previously omitted `year`/`conditioning` even though every candidate
+    already carries them (openalex.py sets `year`; retrieve.blend/frame_candidates set
+    `conditioning`)."""
+    events = []
+    turn.run(_fresh(), query="why collapse", deps=_deps(), emit=events.append)
+    sources_ev = next(e for e in events if e["event"] == "sources")
+    assert sources_ev["sources"], "expected at least one source card"
+    card = sources_ev["sources"][0]
+    assert card["year"] == 2000
+    assert card["conditioning"] == "base"
+
+
 def test_bridge_failure_yields_honest_note_and_grounded_survives():
     def complete(messages, **kw):
         p = messages[-1]["content"]

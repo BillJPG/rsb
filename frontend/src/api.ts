@@ -41,10 +41,13 @@ export type TurnPayload = {
 };
 
 // The `sources` event's candidate cards. app/turn.py numbers candidates (synth.number_candidates)
-// then emits exactly these six keys per card:
+// then emits exactly these eight keys per card (Task 5 added `year`/`conditioning` — both were
+// already on every candidate dict, just dropped before emit):
 //   _emit({"event": "sources", "sources": [{"n":..,"work_id":..,"title":..,"url":..,"domain":..,
-//                                            "source":..}, ...]})
+//                                            "source":..,"year":..,"conditioning":..}, ...]})
 // `n` is null for web candidates — only OpenAlex candidates carrying a work_id get numbered.
+// `year`/`conditioning` are optional here (not just on the wire) so the many pre-Task-5 SourceCard
+// literals in existing tests — written before either field existed — keep type-checking as-is.
 export type SourceCard = {
   n: number | null;
   work_id: string | null;
@@ -52,6 +55,8 @@ export type SourceCard = {
   url: string | null;
   domain: string | null;
   source: string | null;
+  year?: number | null;
+  conditioning?: string | null;
 };
 
 // Every member is the EXACT shape app/turn.py's `_emit` calls produce. UNKNOWN event names (e.g. a
@@ -80,24 +85,6 @@ export type ChatBody = {
   goal?: string;
   opt_in_analogy?: boolean;
 };
-
-// ── legacy (M0) types — deprecated: Task 3 removes ──────────────────────────────────────────────
-// App.tsx's Turn/PersonaCard still render these shapes; Task 3's seven-zone AnswerCard replaces
-// that rendering with GroundedSegment/Citation directly, at which point these two go away.
-
-/** @deprecated Task 3 removes — superseded by GroundedSegment + Citation. */
-export interface Grounded {
-  text: string;
-  work_id: string;
-  cite: string;
-  url?: string;
-  domain?: string;
-}
-/** @deprecated Task 3 removes — superseded by TurnPayload["ungrounded"]. */
-export interface Ungrounded {
-  text: string;
-  kind: "analogy" | "web";
-}
 
 export interface GNode {
   id: string;
