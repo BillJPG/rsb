@@ -87,4 +87,4 @@ def test_trace_records_extract_after_synthesize_at_join():
     c = _fresh()
     out = run_turn(c, query="q", deps=_deps(lambda t, cn, u: _ext("cause")))
     stages = [s["stage"] for s in trace_mod.get_trace(c, out["trace_id"])]
-    assert stages == ["gate", "retrieve", "synthesize", "extract", "bridge", "kg_write"]
+    assert stages == ["condense", "gate", "retrieve", "synthesize", "extract", "bridge", "kg_write"]

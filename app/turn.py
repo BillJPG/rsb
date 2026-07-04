@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
 from datetime import datetime, timezone
 
-from . import extractor, fixb, gate, kg, retrieve, router, synth, trace, validator
+from . import contextualize, extractor, fixb, gate, kg, retrieve, router, synth, trace, validator
 from .config import settings
 
 log = logging.getLogger("rsb.turn")
@@ -95,10 +95,19 @@ def run(
     )
     conn.commit()
 
+    # ---- condense: resolve a context-dependent follow-up into a standalone query ------------------
+    # Everything downstream runs on `effective_query`; the stored user message stays the RAW query.
+    _emit({"event": "stage", "stage": "condense", "label": "Resolving context"})
+    history = contextualize.load_history(conn, thread_id, k=3)
+    with trace.span(conn, trace_id, "condense", user_id=user_id, inp=query) as box:
+        effective_query = contextualize.condense(history, query, deps.complete)
+        box["output"] = {"raw": query, "effective": effective_query,
+                         "skipped": effective_query == query}
+
     # ---- gate ------------------------------------------------------------------------------------
     _emit({"event": "stage", "stage": "gate", "label": "Classifying the question"})
-    with trace.span(conn, trace_id, "gate", user_id=user_id, inp=query) as box:
-        g = gate.classify(conn, query, deps.complete, user_id=user_id)
+    with trace.span(conn, trace_id, "gate", user_id=user_id, inp=effective_query) as box:
+        g = gate.classify(conn, effective_query, deps.complete, user_id=user_id)
         box["output"] = g
     lane, gate_operator, conf, query_id = g["lane"], g["operator"], g["confidence"], g.get("query_id")
     _emit({"event": "stage", "stage": "gated", "label": f"Lane {lane} · {gate_operator}",
@@ -106,15 +115,15 @@ def run(
 
     # ---- spawn extract worker (OFF the critical path) --------------------------------------------
     executor = ThreadPoolExecutor(max_workers=1)
-    extract_future = executor.submit(_run_extract, deps, query, user_id)
+    extract_future = executor.submit(_run_extract, deps, effective_query, user_id)
 
     # ---- retrieve (+ Fix-B for B/C) --------------------------------------------------------------
     _emit({"event": "stage", "stage": "retrieve", "label": "Searching OpenAlex + web"})
-    with trace.span(conn, trace_id, "retrieve", user_id=user_id, inp=query) as box:
-        cands = deps.retrieve(query, settings.retrieve_k, conn)
+    with trace.span(conn, trace_id, "retrieve", user_id=user_id, inp=effective_query) as box:
+        cands = deps.retrieve(effective_query, settings.retrieve_k, conn)
         fixb_out = None
         if lane in ("B", "C") and settings.fixb_enabled:
-            kept, dropped = fixb.relevance_gate(query, gate_operator, cands, deps.complete)
+            kept, dropped = fixb.relevance_gate(effective_query, gate_operator, cands, deps.complete)
             cands = kept
             fixb_out = {"kept": len(kept), "dropped": len(dropped)}
         box["output"] = {"n_candidates": len(cands),
@@ -137,10 +146,10 @@ def run(
     # ---- synthesize: PHASE A (grounded prose, streamed) ------------------------------------------
     who = "Joe Sharp" if mode == "joe" else "John Stonk"
     _emit({"event": "stage", "stage": "synthesize", "label": f"{who} is synthesizing"})
-    messages = synth.build_grounded_messages(query, numbered)
+    messages = synth.build_grounded_messages(effective_query, numbered)
     usage: dict = {}
     with trace.span(conn, trace_id, "synthesize", user_id=user_id,
-                    inp={"query": query, "mode": mode}) as box:
+                    inp={"query": effective_query, "mode": mode}) as box:
         streamed = bool(deps.stream and emit)
         if streamed:
             parts = []
@@ -181,7 +190,7 @@ def run(
         ext_out = {k: extraction[k] for k in
                   ("schema_tag", "skeleton", "role_bindings", "operator", "goal", "confidence")}
     # written from the MAIN thread with the WORKER's measured latency (not a join-wait span)
-    trace.record(conn, trace_id, "extract", user_id=user_id, input_digest=trace.digest(query),
+    trace.record(conn, trace_id, "extract", user_id=user_id, input_digest=trace.digest(effective_query),
                  output=ext_out, model=f"{settings.extract_provider}:{settings.extract_model}",
                  latency_ms=extract_ms)
 
@@ -217,7 +226,7 @@ def run(
     note_on_fail = lane == "C" or (lane == "A" and opt_in_analogy)
 
     if attempt_bridge:
-        with trace.span(conn, trace_id, "bridge", user_id=user_id, inp=query) as box:
+        with trace.span(conn, trace_id, "bridge", user_id=user_id, inp=effective_query) as box:
             if extraction is None:
                 box["output"] = {"skipped": "no_extraction"}
                 if note_on_fail:
@@ -230,7 +239,7 @@ def run(
                     if not far:
                         raise RuntimeError("no far domain")
                     far_domain = far[0]
-                    reframed = router.reframe(query, extraction, [far_domain], deps.complete)
+                    reframed = router.reframe(effective_query, extraction, [far_domain], deps.complete)
                     if not reframed:
                         raise RuntimeError("reframe produced nothing")
                     reframed_query = reframed[0]["query"]
@@ -255,9 +264,9 @@ def run(
                     else:
                         # conn/user_id flow INTO bridge_pass so its internal validator cleans write
                         # the citation_integrity_log audit rows — one clean, with audit.
-                        bp = synth.bridge_pass(query, mode, extraction, far_domain, reframed_query,
-                                               cands, frame_cands, deps.complete, score,
-                                               conn=conn, user_id=user_id)
+                        bp = synth.bridge_pass(effective_query, mode, extraction, far_domain,
+                                               reframed_query, cands, frame_cands, deps.complete,
+                                               score, conn=conn, user_id=user_id)
                         bridge, ungrounded = bp["bridge"], bp["ungrounded"]
                         tq, followups = bp["trailing_question"], bp["related_followups"]
                         if bridge is None and note_on_fail:
@@ -290,7 +299,7 @@ def run(
     # ---- kg_write (with extraction) --------------------------------------------------------------
     with trace.span(conn, trace_id, "kg_write", user_id=user_id) as box:
         kg_grounded = [{"work_id": c.get("work_id"), "text": c.get("title") or ""} for c in citations]
-        topic_id = kg.write_turn(conn, thread_id, query, kg_grounded, cands,
+        topic_id = kg.write_turn(conn, thread_id, effective_query, kg_grounded, cands,
                                  user_id=user_id, extraction=extraction)
         box["output"] = {"topic_id": topic_id}
 

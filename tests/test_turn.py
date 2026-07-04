@@ -195,3 +195,41 @@ def test_threads_endpoint_passes_through_bridge_followups_bridge_note(monkeypatc
     assert json.loads(msg["bridge_json"]) == bridge
     assert json.loads(msg["followups_json"]) == ["a", "b"]
     assert msg["bridge_note"] is None
+
+
+def test_followup_is_condensed_before_pipeline():
+    """A second turn in a thread rewrites the contextual follow-up and runs the WHOLE pipeline on
+    the standalone query — retrieve and kg both see the condensed text, not the raw chip."""
+    seen = {}
+
+    def complete(messages, **kw):
+        p = messages[-1]["content"]
+        if "Rewrite the LAST question" in p:
+            return "why do coral reefs collapse abruptly?"
+        if '"lane"' in p:
+            return '{"lane":"A","operator":"lookup","confidence":0.95}'
+        return "Grounded prose [1]."
+
+    def retrieve(q, k, c):
+        seen["retrieve_q"] = q
+        return list(_BASE)
+
+    c = _fresh()
+    deps = Deps(retrieve=retrieve, complete=complete,
+                extract=lambda t, cn, u: dict(_EXT), thread_conn=lambda: None)
+    # turn 1 seeds history
+    first = turn.run(c, query="what is coral bleaching?", deps=deps)
+    tid = first["thread_id"]
+    # turn 2: a contextual follow-up in the SAME thread
+    turn.run(c, query="Where else might this same structure show up?", thread_id=tid, deps=deps)
+    assert seen["retrieve_q"] == "why do coral reefs collapse abruptly?"
+
+
+def test_condense_span_recorded():
+    c = _fresh()
+    deps = _deps()
+    first = turn.run(c, query="what is coral bleaching?", deps=deps)
+    out = turn.run(c, query="what causes collapse?", thread_id=first["thread_id"], deps=deps)
+    from app import trace as trace_mod
+    stages = [s["stage"] for s in trace_mod.get_trace(c, out["trace_id"])]
+    assert "condense" in stages
