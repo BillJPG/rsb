@@ -154,8 +154,9 @@ def thread(tid: str):
     c = _db()
     try:
         rows = c.execute(
-            "SELECT role,content,grounded_json,ungrounded_json,trailing_question,mode,lane,"
-            "operator,created_at FROM message WHERE thread_id=? ORDER BY created_at",
+            "SELECT role,content,grounded_json,ungrounded_json,bridge_json,followups_json,"
+            "bridge_note,trailing_question,mode,lane,operator,created_at FROM message "
+            "WHERE thread_id=? ORDER BY created_at",
             (tid,),
         ).fetchall()
         return {"thread_id": tid, "messages": [dict(r) for r in rows]}

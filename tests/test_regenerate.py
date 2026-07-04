@@ -187,6 +187,44 @@ def test_regenerate_lane_c_failed_original_attempt_keeps_honest_note():
     assert "didn't complete" in result["bridge_note"]
 
 
+def test_regenerate_persists_bridge_followups_bridge_note_on_its_own_row():
+    # Lane B: the original bridge clears the systematicity gate (bridge_json present); a re-run
+    # whose bridge model is down drops silently (lane B garnish — no note). Distinct outcomes on
+    # the two rows prove each is stamped from its OWN Phase B result, not copied from the other.
+    conn = _fresh()
+    out = turn.run(conn, query="why do reefs collapse", mode="joe", deps=_deps(lane="B"))
+    assert out["bridge"] is not None
+
+    def bridge_down(messages, **kw):
+        if "HYPOTHESIS" in messages[-1]["content"]:
+            raise RuntimeError("bridge model down")
+        return "Grounded prose about collapse [1]."
+
+    deps = Deps(retrieve=_boom("retrieve"), complete=bridge_down, extract=_boom("extract"),
+               thread_conn=lambda: None)
+    result = turn.regenerate(conn, message_id=out["message_id"], mode="joe", deps=deps)
+    assert result["bridge"] is None
+
+    rows = conn.execute(
+        "SELECT id, bridge_json, followups_json, bridge_note FROM message "
+        "WHERE thread_id=? AND role='assistant' ORDER BY created_at",
+        (out["thread_id"],),
+    ).fetchall()
+    assert len(rows) == 2
+    orig, regen = rows[0], rows[1]
+    assert orig["id"] == out["message_id"]
+    assert regen["id"] == result["message_id"]
+
+    orig_bridge = json.loads(orig["bridge_json"])
+    assert orig_bridge == out["bridge"]
+    assert "pair_hash" in orig_bridge
+    assert json.loads(orig["followups_json"]) == out["related_followups"]
+
+    assert regen["bridge_json"] is None                  # own outcome: failed re-run, not a stale copy
+    assert regen["bridge_note"] is None                  # lane B garnish — silent drop, no note
+    assert json.loads(regen["followups_json"]) == result["related_followups"]
+
+
 def test_regenerate_opted_in_lane_a_does_not_reoffer_analogy():
     # Fix round 1 (Important #3): an opted-in lane-A original already delivered its analogy —
     # regenerate must not re-offer the opt-in chip.

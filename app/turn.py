@@ -296,12 +296,15 @@ def run(
     # ---- persist the assistant message (new grounded_json shape) ---------------------------------
     mid = str(uuid.uuid4())
     conn.execute(
-        "INSERT INTO message(id,thread_id,role,content,grounded_json,ungrounded_json,"
-        "trailing_question,mode,lane,operator,confidence,trace_id,provider,model,created_at,user_id) "
-        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO message(id,thread_id,role,content,grounded_json,ungrounded_json,bridge_json,"
+        "followups_json,bridge_note,trailing_question,mode,lane,operator,confidence,trace_id,"
+        "provider,model,created_at,user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (mid, thread_id, "assistant", None,
          json.dumps({"segments": grounded, "citations": citations}, default=str),
          json.dumps(ungrounded, default=str),
+         json.dumps(bridge, default=str) if bridge else None,
+         json.dumps(followups, default=str),
+         bridge_note,
          tq, mode, lane, final_operator, conf, trace_id, provider, model, _now(), user_id),
     )
     conn.commit()
@@ -470,12 +473,15 @@ def regenerate(conn, *, message_id: str, mode: str, user_id: str = "local", deps
     # ---- persist the new assistant message: SAME thread_id + trace_id, requested mode -------------
     mid = str(uuid.uuid4())
     conn.execute(
-        "INSERT INTO message(id,thread_id,role,content,grounded_json,ungrounded_json,"
-        "trailing_question,mode,lane,operator,confidence,trace_id,provider,model,created_at,user_id) "
-        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO message(id,thread_id,role,content,grounded_json,ungrounded_json,bridge_json,"
+        "followups_json,bridge_note,trailing_question,mode,lane,operator,confidence,trace_id,"
+        "provider,model,created_at,user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (mid, thread_id, "assistant", None,
          json.dumps({"segments": grounded, "citations": citations}, default=str),
          json.dumps(ungrounded, default=str),
+         json.dumps(bridge, default=str) if bridge else None,
+         json.dumps(followups, default=str),
+         bridge_note,
          tq, mode, row["lane"], row["operator"], row["confidence"], trace_id,
          row["provider"], row["model"], _now(), user_id),
     )

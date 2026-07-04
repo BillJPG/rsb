@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS message (
   content            TEXT,            -- user query text (assistant uses the split fields below)
   grounded_json      TEXT,            -- {"segments":[{text,citations:[n]}], "citations":[{n,work_id,doi,title}]} (v2 two-pass shape)
   ungrounded_json    TEXT,            -- [{text, kind: 'analogy' | 'web'}]
+  bridge_json        TEXT,            -- {claim,kind,far_domain,systematicity,pair_hash,endpoints?} or NULL
+  followups_json     TEXT,            -- [str, ...] related follow-up questions
+  bridge_note        TEXT,            -- honest "bridge search didn't complete" note, or NULL
   trailing_question  TEXT,            -- Joe Sharp mode only
   mode               TEXT,
   lane               TEXT,
