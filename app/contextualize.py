@@ -25,13 +25,15 @@ def looks_contextual(query: str) -> bool:
 
 
 def load_history(conn, thread_id, k: int = 3) -> list[dict]:
-    """Last k user↔assistant turns for a thread, oldest-first. Each: {"query", "topic"}.
-    `topic` is the assistant answer's first grounded sentence (best-effort context, never required).
-    Returns [] for a new/unknown thread. Never raises — a garbled row degrades to an empty topic."""
+    """Last k user↔assistant turns for a thread, oldest-first.
+    Each: {"query", "topic", "schema_tag"}. `topic` is the assistant answer's first grounded
+    sentence; `schema_tag` is that turn's extracted structure label (from its `extract` trace span)
+    or None. Returns [] for a new/unknown thread. Never raises — a garbled row degrades to an empty
+    topic and a missing/garbled trace to schema_tag=None."""
     if not thread_id:
         return []
     rows = conn.execute(
-        "SELECT role, content, grounded_json FROM message "
+        "SELECT role, content, grounded_json, trace_id FROM message "
         "WHERE thread_id=? ORDER BY created_at, rowid",
         (thread_id,),
     ).fetchall()
@@ -41,9 +43,30 @@ def load_history(conn, thread_id, k: int = 3) -> list[dict]:
         if r["role"] == "user":
             pending_q = r["content"] or ""
         elif r["role"] == "assistant" and pending_q is not None:
-            turns.append({"query": pending_q, "topic": _first_sentence(r["grounded_json"])})
+            turns.append({"query": pending_q, "topic": _first_sentence(r["grounded_json"]),
+                          "_trace_id": r["trace_id"]})
             pending_q = None
-    return turns[-k:]
+    recent = turns[-k:]  # resolve schema_tag only for the turns we return (≤ k trace lookups)
+    for t in recent:
+        t["schema_tag"] = _extract_schema_tag(conn, t.pop("_trace_id"))
+    return recent
+
+
+def _extract_schema_tag(conn, trace_id) -> str | None:
+    """The turn's extracted structure label from its `extract` trace span, or None. Best-effort
+    context for condensation — never raises (missing/garbled trace just yields no structure)."""
+    if not trace_id:
+        return None
+    try:
+        row = conn.execute(
+            "SELECT output_json FROM trace WHERE trace_id=? AND stage='extract' ORDER BY rowid LIMIT 1",
+            (trace_id,),
+        ).fetchone()
+        if not row or not row["output_json"]:
+            return None
+        return (json.loads(row["output_json"]) or {}).get("schema_tag")
+    except Exception:  # noqa: BLE001 — best-effort; a missing/garbled trace yields no structure
+        return None
 
 
 def _first_sentence(grounded_json) -> str:

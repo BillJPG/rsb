@@ -1,5 +1,7 @@
 import json
+import uuid as _uuid
 from app import contextualize, db
+from app import trace as _trace
 
 
 def _fresh():
@@ -101,6 +103,32 @@ def test_condense_degrades_to_raw_on_llm_failure():
     hist = [{"query": "what is depression?", "topic": "a mood disorder"}]
     raw = "Where else might this same structure show up?"
     assert contextualize.condense(hist, raw, complete) == raw
+
+
+def test_load_history_includes_schema_tag_from_extract_trace():
+    c = _fresh()  # _fresh() already seeds thread 't1' (FK)
+    trace_id = "tr-tip-1"
+    c.execute("INSERT INTO message(id,thread_id,role,content,created_at,user_id) VALUES(?,?,?,?,?,?)",
+              (str(_uuid.uuid4()), "t1", "user", "why do markets crash?", "2026-01-01T00:00:01", "local"))
+    c.execute(
+        "INSERT INTO message(id,thread_id,role,content,grounded_json,trace_id,created_at,user_id) "
+        "VALUES(?,?,?,?,?,?,?,?)",
+        (str(_uuid.uuid4()), "t1", "assistant", None,
+         json.dumps({"segments": [{"text": "Crashes cascade past a threshold.", "citations": []}],
+                     "citations": []}),
+         trace_id, "2026-01-01T00:00:02", "local"))
+    c.commit()
+    _trace.record(c, trace_id, "extract", output={"schema_tag": "tipping-point", "skeleton": []})
+    h = contextualize.load_history(c, "t1", k=3)
+    assert h[-1]["schema_tag"] == "tipping-point"
+    assert "threshold" in h[-1]["topic"]  # existing topic field unchanged
+
+
+def test_load_history_schema_tag_none_without_trace():
+    c = _fresh()
+    _seed_turn(c, "t1", "q one", "an answer", "2026-01-01T00:00:0")
+    h = contextualize.load_history(c, "t1")
+    assert h[-1]["schema_tag"] is None  # no trace_id / no extract span → None, no crash
 
 
 def test_condense_degrades_on_malformed_history_entry():
