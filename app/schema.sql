@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS kg_edge (
   thread_id        TEXT,
   src              TEXT NOT NULL,
   dst              TEXT NOT NULL,
-  kind             TEXT NOT NULL,      -- query_work | topic_topic | cross_domain
+  kind             TEXT NOT NULL,      -- query_work | then_asked | cross_domain
   provenance_json  TEXT,
   created_at       TEXT NOT NULL
 );

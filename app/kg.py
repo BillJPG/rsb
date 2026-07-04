@@ -44,6 +44,8 @@ def write_turn(conn, thread_id: str, query: str, grounded: list[dict], candidate
 
     Adds at most one `cross_domain` edge per turn — the emphasized dashed bridge the UI highlights —
     between the first pair of grounded works whose OpenAlex domains differ.
+    Also adds at most one `then_asked` edge per turn, from the thread's previous topic to this one,
+    recording the ordered inquiry trail the graph renders as a solid arrow.
     ponytail: one bridge/turn (first differing pair); real community-detection clustering is roadmap.
     """
     grounded_wids = {g.get("work_id") for g in grounded}
