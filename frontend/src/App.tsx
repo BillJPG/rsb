@@ -744,6 +744,9 @@ export default function App() {
                     legendDomains.map((d) => <Legend key={d} color={domainColor(d)} label={d} />)
                   )}
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                    <span style={{ width: 16, borderTop: "1.6px solid #6ea0ff" }} />trace
+                  </span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
                     <span style={{ width: 16, borderTop: "1.6px dashed #e8724a" }} />bridge
                   </span>
                 </div>

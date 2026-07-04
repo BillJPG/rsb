@@ -2,13 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ForceGraph2D from "react-force-graph-2d";
 import type { GNode, GraphData } from "./api";
 import { domainColor } from "./theme";
+import { linkStyle } from "./graphStyle";
 
 // Third-party canvas viz — cast to a loose component so its prop types don't fight strict TS.
 // ponytail: this is a leaf; the `any` stops here.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const FG = ForceGraph2D as unknown as (props: any) => JSX.Element;
-
-const CROSS = "#e8724a";
 
 export default function GraphPanel({
   graph,
@@ -66,11 +65,11 @@ export default function GraphPanel({
           nodeRelSize={5}
           onNodeClick={(n: GNode) => onSelect(n)}
           onBackgroundClick={() => onSelect(null)}
-          linkColor={(l: { kind: string }) =>
-            l.kind === "cross_domain" ? CROSS : "rgba(255,255,255,0.16)"
-          }
-          linkWidth={(l: { kind: string }) => (l.kind === "cross_domain" ? 1.8 : 1)}
-          linkLineDash={(l: { kind: string }) => (l.kind === "cross_domain" ? [5, 5] : [])}
+          linkColor={(l: { kind: string }) => linkStyle(l.kind).color}
+          linkWidth={(l: { kind: string }) => linkStyle(l.kind).width}
+          linkLineDash={(l: { kind: string }) => linkStyle(l.kind).dash}
+          linkDirectionalArrowLength={(l: { kind: string }) => linkStyle(l.kind).arrow}
+          linkDirectionalArrowRelPos={1}
           nodeCanvasObject={(node: GNode & { x: number; y: number }, ctx: CanvasRenderingContext2D, scale: number) => {
             const r = node.kind === "topic" ? 6.5 : 5;
             ctx.beginPath();
