@@ -84,6 +84,8 @@ def _cache_put(conn, query: str, results: list[dict]) -> None:
 
 def search(query: str, k: int, conn=None) -> list[dict]:
     """Grounded retrieval: OpenAlex works with a work_id + domain, cached per query for the stage."""
+    # OpenAlex 400s on '?' (search-syntax char) — live smoke 2026-07-04; Lane-C queries are exactly "why ...?"
+    query = query.replace("?", " ").strip()
 
     def do_fetch():
         if not settings.openalex_api_key:

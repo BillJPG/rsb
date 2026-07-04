@@ -1,8 +1,9 @@
 import json
+import logging
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from . import db, feedback, kg, pipeline, stream, trace, turn
@@ -69,6 +70,9 @@ def chat(inp: ChatIn):
             thread_id=inp.thread_id, user_id=inp.user_id,
             operator=inp.operator, goal=inp.goal, opt_in_analogy=inp.opt_in_analogy,
         )
+    except Exception as e:  # noqa: BLE001 — surface structured, log full traceback (zero-silent-failure)
+        logging.getLogger("rsb.api").exception("chat turn failed")
+        return JSONResponse(status_code=502, content={"error": str(e)})
     finally:
         c.close()
 
@@ -91,6 +95,9 @@ def chat_regenerate(inp: RegenerateIn):
         return turn.regenerate(c, message_id=inp.message_id, mode=inp.mode, user_id=inp.user_id)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+    except Exception as e:  # noqa: BLE001 — surface structured, log full traceback (zero-silent-failure)
+        logging.getLogger("rsb.api").exception("chat regenerate failed")
+        return JSONResponse(status_code=502, content={"error": str(e)})
     finally:
         c.close()
 

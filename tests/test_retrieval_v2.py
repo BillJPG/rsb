@@ -33,6 +33,21 @@ def test_cache_key_is_normalized_and_ttl_expires(monkeypatch):
     assert calls["n"] == 2
 
 
+def test_search_strips_question_mark(monkeypatch):
+    # OpenAlex 400s on a literal '?' in the search param — Lane-C queries are exactly "why ...?"
+    # phrasing, so this silently zeroed grounded citations on that lane (live smoke 2026-07-04).
+    c = _fresh()
+    captured = {}
+
+    def fake_fetch(conn, service, request, do_fetch):
+        captured["search"] = request["search"]
+        return []
+
+    monkeypatch.setattr(openalex.fixtures, "fetch", fake_fetch)
+    openalex.search("why do communities collapse?", 5, conn=c)
+    assert "?" not in captured["search"]
+
+
 def test_frame_candidates_are_tagged(monkeypatch):
     c = _fresh()
     monkeypatch.setattr(openalex, "search", lambda q, k, conn=None: [
