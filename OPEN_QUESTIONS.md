@@ -21,6 +21,8 @@ here instead of a silent improvisation. BLOCKING items must be empty before any 
 - No lane-informed default mode switch (spec F4 says "allowed", not required) — mode (John/Joe) is always the user's explicit toggle; Phase 4 didn't add router logic to default-switch it based on the resolved lane. (2026-07-04)
 - Task 6 live smoke: a reloaded assistant card's stage-line summary drops the `schema_tag` suffix (e.g. live shows `answered · lane C · tipping-point`, the same turn reloaded shows `answered · lane C`) because `extraction` (which carries `schema_tag`) is never persisted to the message row — only `grounded_json`/`bridge_json`/`followups_json`/`bridge_note` are. Cosmetic, honest degradation (no fabricated tag), not a crash; would need an `extraction_json` column to close. (2026-07-04)
 
+- Lane-A-default Joe turns render the emphasized termination block on RELOAD but not live (loadThread hardcodes analogy_opt_in=false — same root cause as the extraction/sources-not-persisted rows; cosmetic, question still appears as primary follow-up either way). Fix = persist analogy_opt_in/extraction_json in Phase 5 or accept. (final review 2026-07-04)
+
 ## Resolved
 
 | date | question | resolution |
