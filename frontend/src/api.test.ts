@@ -3,6 +3,7 @@ import {
   streamChat,
   regenerate,
   sendFeedback,
+  synthesizeThread,
   parseGroundedJson,
   type StreamEvent,
   type TurnPayload,
@@ -264,5 +265,19 @@ describe("regenerate", () => {
       json: async () => { throw new SyntaxError("not json"); },
     } as unknown as Response));
     await expect(regenerate("m1", "john")).rejects.toThrow("502");
+  });
+});
+
+// ── synthesizeThread: POST to thread endpoint and return payload ───────────────────────────────
+
+describe("synthesizeThread", () => {
+  it("synthesizeThread POSTs to the thread endpoint and returns the payload", async () => {
+    const payload = { thread_id: "t1", kind: "synthesis", mode: "joe", grounded: [], citations: [] } as unknown as TurnPayload;
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => payload });
+    vi.stubGlobal("fetch", fetchMock);
+    const out = await synthesizeThread("t1", { provider: "ollama" });
+    expect(fetchMock).toHaveBeenCalledWith("/threads/t1/synthesize", expect.objectContaining({ method: "POST" }));
+    expect(out.kind).toBe("synthesis");
+    vi.unstubAllGlobals();
   });
 });

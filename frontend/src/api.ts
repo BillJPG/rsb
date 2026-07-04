@@ -38,6 +38,7 @@ export type TurnPayload = {
   analogy_opt_in: boolean;
   extraction: { schema_tag: string; operator: string; goal: string } | null;
   graph: unknown;
+  kind?: string;
 };
 
 // The `sources` event's candidate cards. app/turn.py numbers candidates (synth.number_candidates)
@@ -195,6 +196,19 @@ export async function sendFeedback(body: FeedbackBody): Promise<void> {
     body: JSON.stringify(body),
   });
   if (!r.ok) throw new Error(`${r.status}`);
+}
+
+export async function synthesizeThread(
+  threadId: string,
+  body?: { provider?: string; model?: string; mode?: string },
+): Promise<TurnPayload> {
+  const r = await fetch(`/threads/${threadId}/synthesize`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+  });
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
 }
 
 // ONE parser for `grounded_json` used everywhere it's read (thread reload, regenerate, etc — later
