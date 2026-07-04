@@ -131,11 +131,27 @@ export default function App() {
         } else if (ev.event === "done") {
           const d = ev.payload;
           setThreadId(d.thread_id);
+          // deprecated shim: api.ts v2 (Task 2) carries GroundedSegment[]/Citation[] on the wire now;
+          // Task 3's seven-zone AnswerCard consumes those directly and removes this mapping back to
+          // the old Grounded/Ungrounded render shape.
           setTurns((t) => [
             ...t,
-            { role: "assistant", mode: d.mode, lane: d.lane, grounded: d.grounded, ungrounded: d.ungrounded, tq: d.trailing_question },
+            {
+              role: "assistant",
+              mode: d.mode as Mode,
+              lane: d.lane,
+              grounded: d.grounded.map((seg): Grounded => {
+                const matched = d.citations.find((c) => seg.citations.includes(c.n));
+                return { text: seg.text, work_id: matched?.work_id ?? "", cite: matched ? `[${matched.n}]` : "" };
+              }),
+              ungrounded: d.ungrounded.map((u): Ungrounded => ({
+                text: u.text,
+                kind: u.kind === "web" ? "web" : "analogy",
+              })),
+              tq: d.trailing_question,
+            },
           ]);
-          setGraph(d.graph);
+          setGraph(d.graph as GraphData);
           getThreads().then((r) => setThreads(r.threads)).catch(() => {});
         }
       });

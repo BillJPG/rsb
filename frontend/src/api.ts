@@ -1,3 +1,91 @@
+// ── v2 contract (Phase 4 Task 2) ────────────────────────────────────────────────────────────────
+// Types below mirror app/turn.py's `result` dict (== TurnPayload) and the SSE events app/stream.py
+// serializes verbatim from turn.py's `_emit(...)` calls. Field names were verified against turn.py
+// directly, NOT guessed from the design brief: the wire key for the grounded event's segments is
+// `segments` (not `grounded`), bridge_note carries `bridge_note` (not `note`), and followups
+// carries `related_followups` (not `followups`) — all three match turn.py's `_emit` calls and the
+// `result` dict / TurnPayload field names 1:1.
+
+export type Citation = { n: number; work_id: string; doi: string | null; title: string };
+export type GroundedSegment = { text: string; citations: number[] };
+export type Bridge = {
+  claim: string;
+  kind: "analogy";
+  endpoints?: [string, string];
+  far_domain: string;
+  systematicity: number;
+  pair_hash: string;
+};
+export type Followups = string[];
+export type Clarify = { operator_options: string[]; goal_options: string[] } | null;
+
+export type TurnPayload = {
+  thread_id: string;
+  message_id: string;
+  trace_id: string;
+  mode: string;
+  lane: string;
+  operator: string;
+  confidence: number;
+  grounded: GroundedSegment[];
+  citations: Citation[];
+  ungrounded: { text: string; kind: string }[];
+  bridge: Bridge | null;
+  bridge_note: string | null;
+  trailing_question: string | null;
+  related_followups: Followups;
+  clarify: Clarify;
+  analogy_opt_in: boolean;
+  extraction: { schema_tag: string; operator: string; goal: string } | null;
+  graph: unknown;
+};
+
+// The `sources` event's candidate cards. app/turn.py numbers candidates (synth.number_candidates)
+// then emits exactly these six keys per card:
+//   _emit({"event": "sources", "sources": [{"n":..,"work_id":..,"title":..,"url":..,"domain":..,
+//                                            "source":..}, ...]})
+// `n` is null for web candidates — only OpenAlex candidates carrying a work_id get numbered.
+export type SourceCard = {
+  n: number | null;
+  work_id: string | null;
+  title: string | null;
+  url: string | null;
+  domain: string | null;
+  source: string | null;
+};
+
+// Every member is the EXACT shape app/turn.py's `_emit` calls produce. UNKNOWN event names (e.g. a
+// server-added event this file predates) are still forwarded by `streamChat` below — the parser
+// never switches on `event` before calling `onEvent`, so forward compat holds without needing an
+// explicit catch-all member here.
+export type StreamEvent =
+  | { event: "stage"; stage: string; label: string; lane?: string; operator?: string; n?: number }
+  | { event: "sources"; sources: SourceCard[] }
+  | { event: "token"; text: string }
+  | { event: "grounded"; segments: GroundedSegment[]; citations: Citation[] }
+  | { event: "bridge"; bridge: Bridge }
+  | { event: "bridge_note"; bridge_note: string }
+  | { event: "termination"; mode: string; trailing_question: string | null }
+  | { event: "followups"; related_followups: Followups }
+  | { event: "done"; payload: TurnPayload }
+  | { event: "error"; message: string };
+
+export type ChatBody = {
+  query: string;
+  mode: "john" | "joe";
+  provider?: string;
+  model?: string;
+  thread_id?: string;
+  operator?: string;
+  goal?: string;
+  opt_in_analogy?: boolean;
+};
+
+// ── legacy (M0) types — deprecated: Task 3 removes ──────────────────────────────────────────────
+// App.tsx's Turn/PersonaCard still render these shapes; Task 3's seven-zone AnswerCard replaces
+// that rendering with GroundedSegment/Citation directly, at which point these two go away.
+
+/** @deprecated Task 3 removes — superseded by GroundedSegment + Citation. */
 export interface Grounded {
   text: string;
   work_id: string;
@@ -5,10 +93,12 @@ export interface Grounded {
   url?: string;
   domain?: string;
 }
+/** @deprecated Task 3 removes — superseded by TurnPayload["ungrounded"]. */
 export interface Ungrounded {
   text: string;
   kind: "analogy" | "web";
 }
+
 export interface GNode {
   id: string;
   label: string;
@@ -25,18 +115,6 @@ export interface GEdge {
 export interface GraphData {
   nodes: GNode[];
   edges: GEdge[];
-}
-export interface ChatResponse {
-  thread_id: string;
-  message_id: string;
-  mode: "john" | "joe";
-  lane?: string;
-  operator?: string;
-  confidence?: number;
-  grounded: Grounded[];
-  ungrounded: Ungrounded[];
-  trailing_question?: string | null;
-  graph: GraphData;
 }
 export interface ProviderInfo {
   id: string;
@@ -56,37 +134,12 @@ const J = async (r: Response) => {
   return r.json();
 };
 
-export const postChat = (body: {
-  query: string;
-  mode: "john" | "joe";
-  provider?: string;
-  model?: string;
-  thread_id?: string;
-}): Promise<ChatResponse> =>
-  fetch("/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }).then(J);
-
-export interface StageEvent {
-  event: "stage";
-  stage: string;
-  label: string;
-}
-export interface DoneEvent {
-  event: "done";
-  payload: ChatResponse;
-}
-export interface ErrorEvent {
-  event: "error";
-  message: string;
-}
-export type StreamEvent = StageEvent | DoneEvent | ErrorEvent;
-
-// POST + SSE read (EventSource is GET-only, so we read the body stream ourselves).
+// POST + SSE read (EventSource is GET-only, so we read the body stream ourselves). Transport is
+// UNCHANGED from M0 — only the event typing changed. This function never inspects `event` before
+// calling onEvent, so a server emitting an event name added after this file was written still
+// reaches the caller (forward compat) instead of being silently dropped.
 export async function streamChat(
-  body: { query: string; mode: "john" | "joe"; provider?: string; model?: string; thread_id?: string },
+  body: ChatBody,
   onEvent: (ev: StreamEvent) => void,
 ): Promise<void> {
   const r = await fetch("/chat/stream", {
@@ -117,6 +170,80 @@ export async function streamChat(
   }
 }
 
+// Task 7 seam (spec B11): re-render an existing turn in the other mode. 404 (message/trace/cached
+// stage missing — see turn.regenerate's ValueError -> HTTPException(404) at the endpoint) surfaces
+// as a thrown Error carrying the backend's `detail` message.
+export async function regenerate(message_id: string, mode: string): Promise<TurnPayload> {
+  const r = await fetch("/chat/regenerate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message_id, mode }),
+  });
+  if (!r.ok) {
+    let msg = `${r.status}`;
+    try {
+      const errBody = await r.json();
+      if (errBody && typeof errBody.detail === "string") msg = errBody.detail;
+    } catch {
+      // non-JSON error body — fall back to the status code
+    }
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+export type SurfacedIn = "laneC" | "laneB" | "laneA_optin" | "push";
+export type FeedbackBody = {
+  pair_hash: string;
+  surfaced_in: SurfacedIn;
+  mode?: string;
+  surprising?: boolean;
+  useful?: boolean;
+  dismissed?: boolean;
+};
+export async function sendFeedback(body: FeedbackBody): Promise<void> {
+  const r = await fetch("/feedback", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`${r.status}`);
+}
+
+// ONE parser for `grounded_json` used everywhere it's read (thread reload, regenerate, etc — later
+// tasks). Tolerates the v2 `{segments, citations}` shape, the pre-v2 flat-array shape (mapped to
+// one segment per item with empty citations), and anything else (garbled/unrecognized rows) by
+// degrading to empty — this never throws.
+export function parseGroundedJson(
+  raw: string | null | undefined,
+): { segments: GroundedSegment[]; citations: Citation[] } {
+  const empty = { segments: [] as GroundedSegment[], citations: [] as Citation[] };
+  if (!raw) return empty;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    console.warn("parseGroundedJson: invalid JSON, returning empty", raw);
+    return empty;
+  }
+  if (Array.isArray(parsed)) {
+    // legacy pre-v2 rows: a flat array of grounded items — one segment per item, no citations
+    return {
+      segments: parsed.map((item): GroundedSegment => ({
+        text: typeof item?.text === "string" ? item.text : "",
+        citations: [],
+      })),
+      citations: [],
+    };
+  }
+  if (parsed && typeof parsed === "object" && Array.isArray((parsed as Record<string, unknown>).segments)) {
+    const obj = parsed as { segments: GroundedSegment[]; citations?: Citation[] };
+    return { segments: obj.segments, citations: obj.citations ?? [] };
+  }
+  console.warn("parseGroundedJson: unrecognized shape, returning empty", raw);
+  return empty;
+}
+
 export const getProviders = (): Promise<{
   default: { provider: string; model: string };
   providers: ProviderInfo[];
@@ -128,14 +255,19 @@ export const getThreads = (): Promise<{ threads: ThreadRow[] }> =>
 export const getGraph = (threadId?: string): Promise<GraphData> =>
   fetch(threadId ? `/graph?thread_id=${threadId}` : "/graph").then(J);
 
-interface RawMessage {
+export interface RawMessage {
   role: string;
   content?: string;
-  grounded_json?: string;
-  ungrounded_json?: string;
+  grounded_json?: string | null;
+  ungrounded_json?: string | null;
+  bridge_json?: string | null;
+  followups_json?: string | null;
+  bridge_note?: string | null;
   trailing_question?: string | null;
   mode?: string;
   lane?: string;
+  operator?: string;
+  created_at?: string;
 }
 export const getThread = (
   id: string,
