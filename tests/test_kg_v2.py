@@ -63,3 +63,32 @@ def test_pipeline_passes_extraction_through():
                        extract=lambda t, cn, u: dict(_EXT), thread_conn=lambda: None))
     row = c.execute("SELECT schema_tag FROM kg_node WHERE kind='topic'").fetchone()
     assert row["schema_tag"] == "cascade"
+
+
+def test_then_asked_links_consecutive_topics():
+    c = _fresh()
+    kg.write_turn(c, "th1", "why do crashes cascade", _GROUNDED, _CANDS, extraction=_EXT)
+    kg.write_turn(c, "th1", "how do reefs bleach", _GROUNDED, _CANDS, extraction=_EXT)
+    g = kg.get_graph(c, "th1")
+    then = [e for e in g["edges"] if e["kind"] == "then_asked"]
+    assert len(then) == 1
+    topics = {n["label"]: n["id"] for n in g["nodes"] if n["kind"] == "topic"}
+    assert then[0]["source"] == topics["why do crashes cascade"]
+    assert then[0]["target"] == topics["how do reefs bleach"]
+
+
+def test_first_turn_has_no_then_asked_edge():
+    c = _fresh()
+    kg.write_turn(c, "th1", "why do crashes cascade", _GROUNDED, _CANDS, extraction=_EXT)
+    g = kg.get_graph(c, "th1")
+    assert [e for e in g["edges"] if e["kind"] == "then_asked"] == []
+
+
+def test_then_asked_is_idempotent_on_reask():
+    c = _fresh()
+    kg.write_turn(c, "th1", "q one", _GROUNDED, _CANDS, extraction=_EXT)
+    kg.write_turn(c, "th1", "q two", _GROUNDED, _CANDS, extraction=_EXT)
+    kg.write_turn(c, "th1", "q two", _GROUNDED, _CANDS, extraction=_EXT)  # re-ask, same topic id
+    g = kg.get_graph(c, "th1")
+    then = [e for e in g["edges"] if e["kind"] == "then_asked"]
+    assert len(then) == 1

@@ -57,11 +57,23 @@ def write_turn(conn, thread_id: str, query: str, grounded: list[dict], candidate
             break
 
     tid = _topic_id(thread_id, query)
+
+    # Find the previous topic node (before upserting current one) for then_asked edge
+    prev_topic = conn.execute(
+        "SELECT id FROM kg_node WHERE thread_id=? AND kind='topic' AND id!=? "
+        "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        (thread_id, tid),
+    ).fetchone()
+
     _upsert_node(conn, tid, thread_id, label=query[:60], kind="topic",
                  domain=topic_domain, work_id=None, url=None, user_id=user_id,
                  schema_tag=extraction["schema_tag"] if extraction else None,
                  skeleton_json=json.dumps(extraction["skeleton"]) if extraction else None,
                  schema_lib_version=extraction["schema_lib_version"] if extraction else None)
+
+    # ordered inquiry trail: previous question -> this one (idempotent via INSERT OR IGNORE)
+    if prev_topic is not None:
+        _upsert_edge(conn, prev_topic["id"], tid, "then_asked", thread_id, {}, user_id=user_id)
 
     work_domains: list[tuple[str, str]] = []
     for g in grounded:
