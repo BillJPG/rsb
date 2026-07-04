@@ -237,8 +237,8 @@ export function parseGroundedJson(
     };
   }
   if (parsed && typeof parsed === "object" && Array.isArray((parsed as Record<string, unknown>).segments)) {
-    const obj = parsed as { segments: GroundedSegment[]; citations?: Citation[] };
-    return { segments: obj.segments, citations: obj.citations ?? [] };
+    const obj = parsed as { segments: GroundedSegment[]; citations?: unknown };
+    return { segments: obj.segments, citations: Array.isArray(obj.citations) ? obj.citations : [] };
   }
   console.warn("parseGroundedJson: unrecognized shape, returning empty", raw);
   return empty;

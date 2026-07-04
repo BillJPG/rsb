@@ -13,6 +13,7 @@ export default defineConfig({
       "/threads": api,
       "/providers": api,
       "/health": api,
+      "/feedback": api,
     },
   },
 });

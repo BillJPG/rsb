@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import AnswerCard from "./AnswerCard";
 import {
   getGraph,
   getProviders,
@@ -9,23 +10,41 @@ import {
   type GraphData,
   type Grounded,
   type ProviderInfo,
+  type SourceCard,
   type ThreadRow,
+  type TurnPayload,
   type Ungrounded,
 } from "./api";
 import GraphPanel from "./GraphPanel";
 import { PERSONAS, T, domainColor } from "./theme";
 
 type Mode = "john" | "joe";
+// Two assistant shapes coexist during Phase 4: `legacy` is the pre-v2 flat render (still used by
+// thread RELOAD until Task 5 rewires it — must not break); `v2` is the new seven-zone AnswerCard
+// shape, fed progressively from SSE events as a turn streams in.
 type Turn =
   | { role: "user"; text: string }
   | {
       role: "assistant";
+      kind: "legacy";
       mode: Mode;
       lane?: string;
       grounded: Grounded[];
       ungrounded: Ungrounded[];
       tq?: string | null;
+    }
+  | {
+      role: "assistant";
+      kind: "v2";
+      /** the query that produced this turn — needed to resubmit with opt_in_analogy on Fix-A tap */
+      query: string;
+      payload: Partial<TurnPayload>;
+      streaming: boolean;
+      stageHistory: { stage: string; label: string }[];
+      liveTokens: string;
+      sources: SourceCard[];
     };
+type V2Turn = Extract<Turn, { role: "assistant"; kind: "v2" }>;
 
 const Svg = ({
   size = 16,
@@ -84,7 +103,6 @@ export default function App() {
   const [graph, setGraph] = useState<GraphData>({ nodes: [], edges: [] });
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -109,57 +127,82 @@ export default function App() {
   // Keep the newest message in view — the last AI answer should never be stranded off-screen.
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [turns, status]);
+  }, [turns]);
 
   const persona = PERSONAS[mode];
   const curProvider = providers.find((p) => p.id === provider);
 
-  const send = async () => {
-    const q = input.trim();
+  // Applies a mutation to the LAST turn only if it is still the in-flight v2 assistant turn — a
+  // no-op once `done`/`error` has landed or if a newer turn has since been appended.
+  const updateLastAssistant = (mutator: (t: V2Turn) => V2Turn) => {
+    setTurns((ts) => {
+      const last = ts[ts.length - 1];
+      if (!last || last.role !== "assistant" || last.kind !== "v2") return ts;
+      return [...ts.slice(0, -1), mutator(last)];
+    });
+  };
+
+  const send = async (overrideQuery?: string, opts?: { optInAnalogy?: boolean }) => {
+    const q = (overrideQuery ?? input).trim();
     if (!q || sending) return;
     setInput("");
     setErr(null);
     setSending(true);
-    setStatus("Starting…");
-    setTurns((t) => [...t, { role: "user", text: q }]);
+    setTurns((t) => [
+      ...t,
+      { role: "user", text: q },
+      {
+        role: "assistant",
+        kind: "v2",
+        query: q,
+        payload: { mode },
+        streaming: true,
+        stageHistory: [],
+        liveTokens: "",
+        sources: [],
+      },
+    ]);
     try {
-      await streamChat({ query: q, mode, provider, model, thread_id: threadId }, (ev) => {
-        if (ev.event === "stage") {
-          setStatus(ev.label);
-        } else if (ev.event === "error") {
-          setErr(ev.message);
-        } else if (ev.event === "done") {
-          const d = ev.payload;
-          setThreadId(d.thread_id);
-          // deprecated shim: api.ts v2 (Task 2) carries GroundedSegment[]/Citation[] on the wire now;
-          // Task 3's seven-zone AnswerCard consumes those directly and removes this mapping back to
-          // the old Grounded/Ungrounded render shape.
-          setTurns((t) => [
-            ...t,
-            {
-              role: "assistant",
-              mode: d.mode as Mode,
-              lane: d.lane,
-              grounded: d.grounded.map((seg): Grounded => {
-                const matched = d.citations.find((c) => seg.citations.includes(c.n));
-                return { text: seg.text, work_id: matched?.work_id ?? "", cite: matched ? `[${matched.n}]` : "" };
-              }),
-              ungrounded: d.ungrounded.map((u): Ungrounded => ({
-                text: u.text,
-                kind: u.kind === "web" ? "web" : "analogy",
-              })),
-              tq: d.trailing_question,
-            },
-          ]);
-          setGraph(d.graph as GraphData);
-          getThreads().then((r) => setThreads(r.threads)).catch(() => {});
-        }
-      });
+      await streamChat(
+        { query: q, mode, provider, model, thread_id: threadId, opt_in_analogy: opts?.optInAnalogy },
+        (ev) => {
+          if (ev.event === "stage") {
+            updateLastAssistant((t) => ({
+              ...t,
+              stageHistory: [...t.stageHistory, { stage: ev.stage, label: ev.label }],
+              payload: { ...t.payload, lane: ev.lane ?? t.payload.lane, operator: ev.operator ?? t.payload.operator },
+            }));
+          } else if (ev.event === "sources") {
+            updateLastAssistant((t) => ({ ...t, sources: ev.sources }));
+          } else if (ev.event === "token") {
+            updateLastAssistant((t) => ({ ...t, liveTokens: t.liveTokens + ev.text }));
+          } else if (ev.event === "grounded") {
+            updateLastAssistant((t) => ({ ...t, payload: { ...t.payload, grounded: ev.segments, citations: ev.citations } }));
+          } else if (ev.event === "bridge") {
+            updateLastAssistant((t) => ({ ...t, payload: { ...t.payload, bridge: ev.bridge } }));
+          } else if (ev.event === "bridge_note") {
+            updateLastAssistant((t) => ({ ...t, payload: { ...t.payload, bridge_note: ev.bridge_note } }));
+          } else if (ev.event === "termination") {
+            updateLastAssistant((t) => ({ ...t, payload: { ...t.payload, mode: ev.mode, trailing_question: ev.trailing_question } }));
+          } else if (ev.event === "followups") {
+            updateLastAssistant((t) => ({ ...t, payload: { ...t.payload, related_followups: ev.related_followups } }));
+          } else if (ev.event === "error") {
+            setErr(ev.message);
+            updateLastAssistant((t) => ({ ...t, streaming: false }));
+          } else if (ev.event === "done") {
+            const d = ev.payload;
+            setThreadId(d.thread_id);
+            updateLastAssistant((t) => ({ ...t, streaming: false, payload: d }));
+            setGraph(d.graph as GraphData);
+            getThreads().then((r) => setThreads(r.threads)).catch(() => {});
+          }
+        },
+      );
     } catch (e) {
       setErr(String(e));
+      updateLastAssistant((t) => ({ ...t, streaming: false }));
     } finally {
       setSending(false);
-      setStatus(null);
     }
   };
 
@@ -178,6 +221,7 @@ export default function App() {
           ? { role: "user", text: m.content || "" }
           : {
               role: "assistant",
+              kind: "legacy",
               mode: (m.mode as Mode) || "joe",
               lane: m.lane,
               grounded: JSON.parse(m.grounded_json || "[]"),
@@ -340,15 +384,20 @@ export default function App() {
                   <div key={i} style={{ display: "flex", justifyContent: "flex-end" }}>
                     <div style={{ maxWidth: "66%", background: "rgba(70,108,180,0.26)", border: "1px solid rgba(110,150,220,0.3)", color: "#dfe8fb", padding: "11px 15px", borderRadius: "16px 16px 4px 16px", fontSize: 15, lineHeight: 1.45 }}>{turn.text}</div>
                   </div>
-                ) : (
+                ) : turn.kind === "legacy" ? (
                   <PersonaCard key={i} turn={turn} />
+                ) : (
+                  <AnswerCard
+                    key={i}
+                    payload={turn.payload}
+                    sources={turn.sources}
+                    streaming={turn.streaming}
+                    stageHistory={turn.stageHistory}
+                    liveTokens={turn.liveTokens}
+                    onSubmitQuery={(q) => send(q)}
+                    onOptInAnalogy={() => send(turn.query, { optInAnalogy: true })}
+                  />
                 ),
-              )}
-              {sending && (
-                <div style={{ display: "flex", alignItems: "center", gap: 8, color: T.muted, fontFamily: T.mono, fontSize: 11.5 }}>
-                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: persona.accent, animation: "rsbpulse 1s ease-in-out infinite" }} />
-                  {status || `${persona.name} is thinking…`}
-                </div>
               )}
               {err && (
                 <div style={{ fontSize: 12, color: "#ef476f", fontFamily: T.mono }}>error: {err} — is the backend running?</div>
@@ -367,7 +416,7 @@ export default function App() {
                     placeholder="Ask more — or switch mode to change how it thinks…"
                     style={{ flex: 1, background: "transparent", border: "none", outline: "none", color: T.text, fontSize: 14, padding: "8px 0" }}
                   />
-                  <div onClick={send} style={{ width: 38, height: 38, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flex: "none", background: persona.accent, opacity: sending ? 0.5 : 1 }}>
+                  <div onClick={() => send()} style={{ width: 38, height: 38, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flex: "none", background: persona.accent, opacity: sending ? 0.5 : 1 }}>
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#0d0d10" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M5 12h14M13 6l6 6-6 6" />
                     </svg>
@@ -586,7 +635,7 @@ function Picker({
   );
 }
 
-function PersonaCard({ turn }: { turn: Extract<Turn, { role: "assistant" }> }) {
+function PersonaCard({ turn }: { turn: Extract<Turn, { role: "assistant"; kind: "legacy" }> }) {
   const p = PERSONAS[turn.mode];
   const analogies = turn.ungrounded.filter((u) => u.kind === "analogy");
   const webs = turn.ungrounded.filter((u) => u.kind === "web");
