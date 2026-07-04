@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import db, feedback, kg, pipeline, stream, trace, turn
+from . import db, feedback, kg, pipeline, stream, thread_synth, trace, turn
 from .config import PROVIDERS, settings
 
 app = FastAPI(title="RSB M0")
@@ -160,6 +160,35 @@ def thread(tid: str):
             (tid,),
         ).fetchall()
         return {"thread_id": tid, "messages": [dict(r) for r in rows]}
+    finally:
+        c.close()
+
+
+class SynthesizeIn(BaseModel):
+    provider: str | None = None
+    model: str | None = None
+    mode: str = "joe"
+    user_id: str = "local"
+
+
+@app.post("/threads/{tid}/synthesize")
+def synthesize_thread_endpoint(tid: str, inp: SynthesizeIn):
+    c = _db()
+    try:
+        row = c.execute("SELECT provider, model FROM thread WHERE id=?", (tid,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"thread not found: {tid}")
+        provider = inp.provider or row["provider"] or settings.default_provider
+        models = PROVIDERS.get(provider, {}).get("models") or [settings.default_model]
+        model = inp.model or row["model"] or models[0]
+        deps = pipeline.default_deps(provider, model)
+        return thread_synth.synthesize_thread(c, tid, deps.complete,
+                                              mode=inp.mode, user_id=inp.user_id)
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001 — surface structured, log full traceback
+        logging.getLogger("rsb.api").exception("thread synthesize failed")
+        return JSONResponse(status_code=502, content={"error": str(e)})
     finally:
         c.close()
 
