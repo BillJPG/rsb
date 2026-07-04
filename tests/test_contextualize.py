@@ -138,3 +138,27 @@ def test_condense_degrades_on_malformed_history_entry():
     raw = "What about that structure?"
     out = contextualize.condense([{"query": "what is depression?"}], raw, complete)
     assert out == raw
+
+
+def test_condense_prompt_includes_schema_tag():
+    captured = {}
+    def complete(messages, **kw):
+        captured["content"] = messages[-1]["content"]
+        return "Where else does a tipping-point threshold structure appear?"
+    hist = [{"query": "why do markets crash?", "topic": "crashes cascade past a threshold",
+             "schema_tag": "tipping-point"}]
+    out = contextualize.condense(hist, "Where else might this same structure show up?", complete)
+    assert "tipping-point" in captured["content"]  # the structure label reached the model
+    assert out == "Where else does a tipping-point threshold structure appear?"
+
+
+def test_condense_tolerates_missing_schema_tag():
+    # backward compat: a history dict WITHOUT a schema_tag key (older/hand-built callers) must work
+    captured = {}
+    def complete(messages, **kw):
+        captured["content"] = messages[-1]["content"]
+        return "rewritten"
+    hist = [{"query": "why do markets crash?", "topic": "crashes cascade"}]
+    out = contextualize.condense(hist, "Where else does that show up?", complete)
+    assert "n/a" in captured["content"]  # missing structure renders as n/a — no KeyError
+    assert out == "rewritten"

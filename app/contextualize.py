@@ -15,7 +15,9 @@ _WORD = re.compile(r"[a-z]+")
 _CONDENSE_INSTRUCTION = (
     "Rewrite the LAST question as a single standalone question that a search engine could answer "
     "WITHOUT the conversation. Resolve pronouns and phrases like 'this', 'that', 'the same "
-    "structure', 'related' against the history. Keep it faithful to what the user is asking. "
+    "structure', 'related' against the history. When the question refers to a structure or pattern "
+    "(e.g. 'this same structure'), anchor it to the most recent turn's Structure label if one is "
+    "given, not to an incidental detail of the answer. Keep it faithful to what the user is asking. "
     "Return ONLY the rewritten question, no preamble."
 )
 
@@ -90,7 +92,10 @@ def condense(history: list[dict], query: str, complete) -> str:
     if not history or not looks_contextual(query):
         return query
     try:
-        hist_block = "\n".join(f"Q: {t['query']}\nA: {t['topic']}" for t in history)
+        hist_block = "\n".join(
+            f"Q: {t['query']}\nStructure: {t.get('schema_tag') or 'n/a'}\nA: {t['topic']}"
+            for t in history
+        )
         content = (
             f"CONVERSATION SO FAR:\n{hist_block}\n\n"
             f"LAST QUESTION: {query}\n\n{_CONDENSE_INSTRUCTION}"
