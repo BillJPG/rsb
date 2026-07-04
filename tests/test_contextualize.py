@@ -101,3 +101,12 @@ def test_condense_degrades_to_raw_on_llm_failure():
     hist = [{"query": "what is depression?", "topic": "a mood disorder"}]
     raw = "Where else might this same structure show up?"
     assert contextualize.condense(hist, raw, complete) == raw
+
+
+def test_condense_degrades_on_malformed_history_entry():
+    def complete(messages, **kw):
+        return "should not matter"
+    # history entry missing the "topic" key must NOT raise — degrade to the raw query
+    raw = "What about that structure?"
+    out = contextualize.condense([{"query": "what is depression?"}], raw, complete)
+    assert out == raw

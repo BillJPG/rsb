@@ -66,12 +66,12 @@ def condense(history: list[dict], query: str, complete) -> str:
     """
     if not history or not looks_contextual(query):
         return query
-    hist_block = "\n".join(f"Q: {t['query']}\nA: {t['topic']}" for t in history)
-    content = (
-        f"CONVERSATION SO FAR:\n{hist_block}\n\n"
-        f"LAST QUESTION: {query}\n\n{_CONDENSE_INSTRUCTION}"
-    )
     try:
+        hist_block = "\n".join(f"Q: {t['query']}\nA: {t['topic']}" for t in history)
+        content = (
+            f"CONVERSATION SO FAR:\n{hist_block}\n\n"
+            f"LAST QUESTION: {query}\n\n{_CONDENSE_INSTRUCTION}"
+        )
         out = complete([{"role": "user", "content": content}], temperature=0.0)
         out = (out or "").strip()
         return out or query
