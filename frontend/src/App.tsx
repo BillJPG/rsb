@@ -7,6 +7,7 @@ import {
   getThreads,
   parseGroundedJson,
   streamChat,
+  synthesizeThread,
   type Bridge,
   type Citation,
   type GNode,
@@ -111,6 +112,7 @@ export default function App() {
   const [graph, setGraph] = useState<GraphData>({ nodes: [], edges: [] });
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [synthesizing, setSynthesizing] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -142,6 +144,9 @@ export default function App() {
 
   const persona = PERSONAS[mode];
   const curProvider = providers.find((p) => p.id === provider);
+  // Task 10: gate the "Synthesize thread" button on there being at least 2 assistant turns to
+  // combine — a single turn has nothing to synthesize across.
+  const assistantCount = turns.filter((t) => t.role === "assistant").length;
 
   // Applies a mutation to the LAST turn only if it is still the in-flight v2 assistant turn — a
   // no-op once `done`/`error` has landed or if a newer turn has since been appended.
@@ -250,6 +255,27 @@ export default function App() {
     setThreadId(payload.thread_id);
     setGraph(payload.graph as GraphData);
     getThreads().then((r) => setThreads(r.threads)).catch(() => {});
+  };
+
+  // Task 10: "Synthesize thread" — combine the thread's grounded answers into one new card via
+  // POST /threads/{tid}/synthesize (Task 9's synthesizeThread), then APPEND it as a v2 turn — same
+  // append-never-overwrite pattern as appendRegenerated above. `kind: "synthesis"` is forced onto
+  // the payload so Task 11's zone gating can key off it even if the backend ever omits it.
+  const doSynthesize = async () => {
+    if (!threadId || synthesizing) return;
+    setSynthesizing(true);
+    try {
+      const payload = await synthesizeThread(threadId, { provider, model, mode });
+      setTurns((t) => [
+        ...t,
+        { role: "assistant", kind: "v2", query: "", payload: { ...payload, kind: "synthesis" },
+          streaming: false, stageHistory: [], liveTokens: "", sources: [] },
+      ]);
+    } catch (e) {
+      setErr(String(e));
+    } finally {
+      setSynthesizing(false);
+    }
   };
 
   const newChat = () => {
@@ -557,6 +583,22 @@ export default function App() {
               )}
               <div ref={endRef} />
             </div>
+
+            {assistantCount >= 2 && (
+              <div style={{ flex: "none", padding: "0 30px 4px" }}>
+                <button
+                  data-testid="synthesize-thread-btn"
+                  onClick={() => void doSynthesize()}
+                  disabled={synthesizing}
+                  style={{ fontSize: 12.5, fontWeight: 600, padding: "8px 14px", borderRadius: 20,
+                           border: `1px solid ${persona.accent}`, background: persona.accentSoft,
+                           color: T.text, cursor: synthesizing ? "not-allowed" : "pointer",
+                           opacity: synthesizing ? 0.6 : 1 }}
+                >
+                  {synthesizing ? "Synthesizing…" : "Synthesize thread"}
+                </button>
+              </div>
+            )}
 
             {/* composer */}
             <div style={{ flex: "none", padding: "14px 30px 20px" }}>
