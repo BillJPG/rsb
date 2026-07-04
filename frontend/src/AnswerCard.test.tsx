@@ -482,3 +482,25 @@ describe("AnswerCard — footer", () => {
     expect(screen.getByTestId("regenerate-btn").textContent).toMatch(/John/);
   });
 });
+
+describe("AnswerCard — synthesis card", () => {
+  it("synthesis card hides bridge/termination/followup zones", () => {
+    const payload = {
+      kind: "synthesis", mode: "joe",
+      grounded: [{ text: "Combined [1].", citations: [1] }],
+      citations: [{ n: 1, work_id: "W1", doi: null, title: "S1" }],
+      trailing_question: "should not show",
+      related_followups: ["nope1", "nope2"],
+      bridge_note: "should not show either",
+    } as unknown as import("./api").TurnPayload;
+    render(
+      <AnswerCard payload={payload} streaming={false} stageHistory={[]} liveTokens=""
+        onSubmitQuery={() => {}} onOptInAnalogy={() => {}} />,
+    );
+    expect(screen.getByTestId("az-grounded")).toBeTruthy();
+    expect(screen.queryByTestId("az-followups")).toBeNull();
+    expect(screen.queryByTestId("az-bridge")).toBeNull();
+    expect(screen.queryByTestId("az-termination")).toBeNull();
+    expect(screen.getByText(/synthesis/i)).toBeTruthy();
+  });
+});

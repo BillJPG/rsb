@@ -877,9 +877,16 @@ export default function AnswerCard({
     });
   };
 
+  const isSynthesis = payload.kind === "synthesis";
+
   return (
     <div style={{ border: "1px solid rgba(255,255,255,0.09)", borderRadius: 16, background: T.cardBg, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
       <StageZone streaming={streaming} stageHistory={stageHistory} payload={payload} />
+      {isSynthesis && (
+        <div data-testid="synthesis-label" style={{ ...MONO_LABEL, color: T.grounded }}>
+          synthesis · all sources
+        </div>
+      )}
       <SourcesZone
         sources={sources}
         citations={payload.citations ?? []}
@@ -896,11 +903,11 @@ export default function AnswerCard({
         onSelectN={selectN}
         onOpenProvenance={onOpenProvenance}
       />
-      <BridgeZone payload={payload} sources={sources} onOptInAnalogy={onOptInAnalogy} />
-      <TerminationZone payload={payload} onSubmitQuery={onSubmitQuery} />
-      <FollowupsZone payload={payload} onSubmitQuery={onSubmitQuery} />
+      {!isSynthesis && <BridgeZone payload={payload} sources={sources} onOptInAnalogy={onOptInAnalogy} />}
+      {!isSynthesis && <TerminationZone payload={payload} onSubmitQuery={onSubmitQuery} />}
+      {!isSynthesis && <FollowupsZone payload={payload} onSubmitQuery={onSubmitQuery} />}
       <FooterZone payload={payload} streaming={streaming} onRegenerated={onRegenerated} />
-      <ClarifyZone payload={payload} streaming={streaming} onClarify={onClarify} />
+      {!isSynthesis && <ClarifyZone payload={payload} streaming={streaming} onClarify={onClarify} />}
     </div>
   );
 }
