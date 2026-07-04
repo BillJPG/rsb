@@ -46,9 +46,12 @@ uvicorn app.main:app --reload --port 8080
 
 ## Not built (roadmap — seams only)
 
-Lane-based routing, push-on-insertion, graduation trigger, blinded eval harness, global graph view,
-frame-conditioned retrieval (`embedding.conditioning='frame'`). Frontend (chat + react-force-graph)
-is the next phase.
+Push-on-insertion, graduation trigger, blinded eval harness, global graph view. Frontend (chat +
+react-force-graph) is the next phase.
+
+Lane-based routing (B3/B6) and frame-conditioned retrieval SHIPPED in Phase 3a/3b — but the latter
+is reframed-query API retrieval (`router.reframe` → `retrieve.frame_candidates`), not the
+`embedding.conditioning='frame'` column path; that table column stays unused (OPEN_QUESTIONS.md).
 
 ## v2 ops foundations (Phase 1)
 
@@ -99,3 +102,62 @@ is the next phase.
 **Extraction model config:**
 - `extract_provider`, `extract_model` — env or /chat param; default `extract_model=qwen3.5:27b` (per R2 gate).
   Latency ≈10–200s/call; runs once per turn.
+
+## v2 pull engine (Phase 3b)
+
+**One engine, two entrypoints:** `app/turn.py`'s `run()` is now the ONLY orchestration path behind
+both `/chat` (`pipeline.run_turn` delegates to it with `emit=None`) and `/chat/stream`
+(`stream.stream_turn` runs it on a worker thread and drains an `emit` queue into SSE). The old
+`gate → extract → retrieve → synthesize → kg_write` LangGraph pipeline (Phase 3a) is gone.
+
+**Two-phase flow** — the grounded answer never waits on the slow 27b extractor or the bridge search:
+
+```
+gate ─┬─────────────────────────────────────────────────────────────► JOIN ─► bridge ─► kg_write ─► done
+      └─ spawn extract (worker thread, off critical path) ─────────────┘        (Phase B, lanes B/C
+                                                                                  or opt-in A)
+           retrieve (+Fix-B B/C) ─► synthesize (Phase A, streamed) ─► grounded emitted
+           └──────────────── Phase A: everything the user needs to start reading ────────────────┘
+```
+
+Phase A (gate → retrieve → synthesize → `grounded` SSE event) is fully emitted BEFORE the main
+thread ever blocks on the extract future — first-token/grounded-complete latency is the grounded
+pass alone, never the 27b extraction. The `extract` trace row is written from the MAIN thread at
+join time using the WORKER's own measured latency (honest timing — never a join-wait span). A
+failed/timed-out extraction degrades to `extraction=None` + an honest bridge_note; it never
+fabricates a bridge and never touches the already-emitted grounded output.
+
+**SSE event order (`/chat/stream`), §5 contract:**
+`stage:gate` → `stage:gated` → `stage:retrieve` → `stage:retrieved` → `sources` →
+`stage:synthesize` → `token`* → `grounded` → `stage:extract` → `stage:extracted` →
+(`bridge` | `bridge_note`) → `termination` → `followups` → `done` (or `error` on any uncaught
+exception). Grounded always precedes bridge — enforced by construction (the bridge phase runs
+strictly after the `grounded` emit in `turn.run`) and confirmed on a live Lane-C smoke run
+(`grounded` at t=8.4s, `bridge` at t=68.8s — see OPEN_QUESTIONS.md's §8 row).
+
+**`grounded_json` new shape (frontend contract change):** the `message` table's `grounded_json`
+column (and the `grounded`/`citations` keys in every JSON response) now store
+`{"segments": [...], "citations": [...]}` instead of the Phase-3a flat list — `segments` carries
+the `[n]`-cited prose, `citations` the resolved `{n, work_id, doi, title}` rows. Any frontend code
+reading `message.grounded_json` as a bare array needs updating to read `.segments`.
+
+**`POST /chat/regenerate`** — `{message_id, mode, user_id?}` → re-renders an existing assistant
+turn in the OTHER mode from cached `trace_id` state (`turn.regenerate`, Task 7). Synthesis-only:
+rebuilds `extraction` + the retrieval candidate set purely from the `extract`/`retrieve` trace
+spans; `deps.retrieve`/`deps.extract` are NEVER called. 404s when the message/trace/cached stages
+needed to rebuild the turn don't exist (e.g. a pre-Task-6 trace).
+
+**Fix-B relevance gate** runs for lanes B and C only (`settings.fixb_enabled`); Lane A's retrieval
+is never filtered — a deliberate scope cut (see OPEN_QUESTIONS.md), not an oversight.
+
+**`llm.stream_chat` is Ollama-only this phase** — `pipeline.default_deps` only wires `Deps.stream`
+when `provider == "ollama"`; a hosted provider's synthesis falls back to non-streaming `complete`
+(still Phase A first, still before the bridge). Hosted token streaming lands when an API key is
+available to test against (OPEN_QUESTIONS.md).
+
+**§8 latency report:** `.venv/bin/python scripts/latency_report.py [--db PATH] [--enforce]` — joins
+`message.trace_id`/`.lane` to `trace` stage spans, prints per-lane p50/p95 for first-token /
+grounded-complete / bridge-complete against the spec's budget table (module docstring documents the
+proxy formulas), and marks breaches. `--enforce` exits 1 on any p95 breach (report-only by default;
+R4 regression wiring is a later task). Run it against the same DB the server writes to — after a
+few real turns, not offline fixtures — to get numbers that mean anything.
