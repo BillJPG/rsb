@@ -12,6 +12,13 @@ _DEICTIC = {
 }
 _WORD = re.compile(r"[a-z]+")
 
+_CONDENSE_INSTRUCTION = (
+    "Rewrite the LAST question as a single standalone question that a search engine could answer "
+    "WITHOUT the conversation. Resolve pronouns and phrases like 'this', 'that', 'the same "
+    "structure', 'related' against the history. Keep it faithful to what the user is asking. "
+    "Return ONLY the rewritten question, no preamble."
+)
+
 
 def looks_contextual(query: str) -> bool:
     return any(w in _DEICTIC for w in _WORD.findall((query or "").lower()))
@@ -47,3 +54,26 @@ def _first_sentence(grounded_json) -> str:
     except Exception:  # noqa: BLE001 — context is best-effort; a bad row just contributes no topic
         return ""
     return text[:160]
+
+
+def condense(history: list[dict], query: str, complete) -> str:
+    """Rewrite a contextual query as a standalone question using conversation history.
+
+    Returns the raw query unchanged when:
+    - history is empty
+    - the query is non-contextual (no deictic markers)
+    - the LLM call fails or returns empty (degradation, never raises)
+    """
+    if not history or not looks_contextual(query):
+        return query
+    hist_block = "\n".join(f"Q: {t['query']}\nA: {t['topic']}" for t in history)
+    content = (
+        f"CONVERSATION SO FAR:\n{hist_block}\n\n"
+        f"LAST QUESTION: {query}\n\n{_CONDENSE_INSTRUCTION}"
+    )
+    try:
+        out = complete([{"role": "user", "content": content}], temperature=0.0)
+        out = (out or "").strip()
+        return out or query
+    except Exception:  # noqa: BLE001 — condensation is best-effort; degrade to the raw query
+        return query

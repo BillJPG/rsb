@@ -64,3 +64,40 @@ def test_looks_contextual_false_for_standalone():
         "Explain NSGA-II crowding distance",
     ]:
         assert contextualize.looks_contextual(q) is False
+
+
+def test_condense_passthrough_when_no_history():
+    calls = []
+    def complete(messages, **kw):
+        calls.append(messages)
+        return "SHOULD NOT BE USED"
+    out = contextualize.condense([], "Where else does this show up?", complete)
+    assert out == "Where else does this show up?"
+    assert calls == []  # zero LLM calls on a first turn
+
+
+def test_condense_passthrough_when_query_standalone():
+    calls = []
+    def complete(messages, **kw):
+        calls.append(messages)
+        return "x"
+    hist = [{"query": "what is depression?", "topic": "a mood disorder"}]
+    out = contextualize.condense(hist, "What is bipolar disorder?", complete)
+    assert out == "What is bipolar disorder?"
+    assert calls == []  # standalone query skips the LLM even with history
+
+
+def test_condense_rewrites_contextual_query():
+    def complete(messages, **kw):
+        return "In what other domains does the structure of depression appear?"
+    hist = [{"query": "what is the structure of depression?", "topic": "diathesis-stress model"}]
+    out = contextualize.condense(hist, "Where else might this same structure show up?", complete)
+    assert "depression" in out.lower()
+
+
+def test_condense_degrades_to_raw_on_llm_failure():
+    def complete(messages, **kw):
+        raise RuntimeError("model down")
+    hist = [{"query": "what is depression?", "topic": "a mood disorder"}]
+    raw = "Where else might this same structure show up?"
+    assert contextualize.condense(hist, raw, complete) == raw
