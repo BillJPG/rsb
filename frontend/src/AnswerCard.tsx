@@ -13,8 +13,19 @@
 //
 // `payload` is a Partial<TurnPayload> because it is fed progressively during a live SSE stream —
 // every field access below must tolerate `undefined`.
-import { useState, type CSSProperties, type ReactNode } from "react";
-import { sendFeedback, type Bridge, type Citation, type SourceCard, type SurfacedIn, type TurnPayload } from "./api";
+//
+// Task 4 additions:
+//   - marker↔source two-way highlight: a single `selectedN` lives in this component's top level
+//     and is shared by the sources row and the grounded prose — tapping either side sets it,
+//     tapping the SAME n again (or picking a different n) clears/replaces it.
+//   - clarify chips: rendered from `payload.clarify` (operator_options / goal_options ONLY — the
+//     contract has no third option kind, so none is invented here); a tap resubmits the same query
+//     via `onClarify` and the row hides itself for the rest of this card's lifetime.
+//   - regenerate-in-other-mode: the footer button calls `api.regenerate` directly and hands the
+//     resulting TurnPayload to the parent via `onRegenerated`, which APPENDS a new card — this
+//     component never mutates its own `payload` in place.
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { regenerate, sendFeedback, type Bridge, type Citation, type SourceCard, type SurfacedIn, type TurnPayload } from "./api";
 import { PERSONAS, T, domainColor } from "./theme";
 
 type Mode = "john" | "joe";
@@ -29,8 +40,10 @@ export interface AnswerCardProps {
   liveTokens: string;
   onSubmitQuery: (q: string) => void;
   onOptInAnalogy: () => void;
-  /** Stub this task — Task 4 wires the actual regenerate-in-other-mode call. */
-  onRegenerate?: () => void;
+  /** Clarify chip tap (operator XOR goal — whichever chip was tapped) — resubmit the SAME query. */
+  onClarify?: (operator?: string, goal?: string) => void;
+  /** Regenerate-in-other-mode succeeded — caller appends a new assistant card with this payload. */
+  onRegenerated?: (payload: TurnPayload) => void;
 }
 
 // A local, never-red tint reserved for the bridge block — deliberately NOT derived from either
@@ -53,8 +66,15 @@ function stripMarkersUnconditional(text: string): string {
 
 /** Render grounded prose with `[n]` markers turned into superscript chips — except an orphan
  *  marker (n not present in `citations`), which is dropped (with a console.warn) while the rest
- *  of the sentence is kept intact. */
-function renderMarkedText(text: string, citations: Citation[]): ReactNode[] {
+ *  of the sentence is kept intact. Each valid marker is tappable: it drives the shared
+ *  `selectedN` state so the matching source card lights up (and a second tap on the SAME n, or a
+ *  tap on a different n, clears/replaces the highlight — see `AnswerCard`'s `selectN`). */
+function renderMarkedText(
+  text: string,
+  citations: Citation[],
+  selectedN: number | null,
+  onSelectN: (n: number) => void,
+): ReactNode[] {
   const byN = new Map(citations.map((c) => [c.n, c] as const));
   const parts = text.split(/\[(\d+)\]/g);
   const out: ReactNode[] = [];
@@ -66,20 +86,26 @@ function renderMarkedText(text: string, citations: Citation[]): ReactNode[] {
         console.warn(`AnswerCard: dropping orphan citation marker [${n}] — not present in citations`);
         return;
       }
+      const selected = selectedN === n;
       out.push(
         <sup
           key={`c${i}`}
           data-testid={`cite-chip-${n}`}
+          data-selected={selected ? "true" : "false"}
+          role="button"
           title={c.title}
+          onClick={() => onSelectN(n)}
           style={{
             fontFamily: T.mono,
             fontSize: 10,
             color: T.grounded,
-            border: `1px solid rgba(91,214,160,0.4)`,
+            border: `1px solid rgba(91,214,160,${selected ? 0.9 : 0.4})`,
             borderRadius: 4,
             padding: "0 3px",
             marginLeft: 2,
-            cursor: "default",
+            cursor: "pointer",
+            background: selected ? "rgba(91,214,160,0.28)" : undefined,
+            boxShadow: selected ? "0 0 0 2px rgba(91,214,160,0.5)" : undefined,
           }}
         >
           {n}
@@ -164,7 +190,19 @@ function StageZone({
 
 /* ── Zone 2: sources row ─────────────────────────────────────────────────────────────────────── */
 
-function SourcesZone({ sources, citations }: { sources?: SourceCard[]; citations: Citation[] }) {
+function SourcesZone({
+  sources,
+  citations,
+  selectedN,
+  onSelectN,
+  registerRef,
+}: {
+  sources?: SourceCard[];
+  citations: Citation[];
+  selectedN: number | null;
+  onSelectN: (n: number) => void;
+  registerRef: (n: number | null, el: HTMLElement | null) => void;
+}) {
   const cards: SourceCard[] =
     sources && sources.length > 0
       ? sources
@@ -187,12 +225,19 @@ function SourcesZone({ sources, citations }: { sources?: SourceCard[]; citations
         // `conditioning` isn't on the wire type today (backend drops it before emit — see api.ts
         // Task 2 notes); this reads it defensively so the `far` chip lights up the moment it is.
         const conditioning = (c as SourceCard & { conditioning?: string }).conditioning;
+        const selected = c.n != null && selectedN === c.n;
         return (
           <a
             key={i}
+            ref={(el) => registerRef(c.n, el)}
+            data-testid={c.n != null ? `source-card-${c.n}` : `source-card-web-${i}`}
+            data-selected={selected ? "true" : "false"}
             href={c.url || undefined}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => {
+              if (c.n != null) onSelectN(c.n);
+            }}
             style={{
               flex: "none",
               display: "flex",
@@ -202,8 +247,9 @@ function SourcesZone({ sources, citations }: { sources?: SourceCard[]; citations
               maxWidth: 200,
               padding: "8px 10px",
               borderRadius: 10,
-              border: "1px solid rgba(255,255,255,0.1)",
-              background: "rgba(255,255,255,0.02)",
+              border: `1px solid ${selected ? "rgba(91,214,160,0.75)" : "rgba(255,255,255,0.1)"}`,
+              background: selected ? "rgba(91,214,160,0.1)" : "rgba(255,255,255,0.02)",
+              boxShadow: selected ? "0 0 0 2px rgba(91,214,160,0.35)" : undefined,
               textDecoration: "none",
               color: "inherit",
             }}
@@ -239,10 +285,14 @@ function GroundedZone({
   payload,
   streaming,
   liveTokens,
+  selectedN,
+  onSelectN,
 }: {
   payload: Partial<TurnPayload>;
   streaming: boolean;
   liveTokens: string;
+  selectedN: number | null;
+  onSelectN: (n: number) => void;
 }) {
   const segments = payload.grounded ?? [];
   const citations = payload.citations ?? [];
@@ -254,7 +304,7 @@ function GroundedZone({
       {segments.length > 0 ? (
         segments.map((seg, i) => (
           <p key={i} style={{ fontSize: 15.5, lineHeight: 1.55, color: T.text, margin: 0 }}>
-            {renderMarkedText(seg.text, citations)}
+            {renderMarkedText(seg.text, citations, selectedN, onSelectN)}
           </p>
         ))
       ) : streaming ? (
@@ -504,7 +554,11 @@ function TerminationZone({
   payload: Partial<TurnPayload>;
   onSubmitQuery: (q: string) => void;
 }) {
-  if (payload.mode !== "joe" || !payload.trailing_question) return null;
+  // Controller ruling (Task 3 review): lane-A DEFAULT (analogy_opt_in true, no bridge) must NOT
+  // render this zone even in Joe mode — the trailing question still surfaces, but only as the
+  // primary follow-up (zone 6), never as the emphasized "he hands you the leap" termination block.
+  const laneADefault = payload.lane === "A" && payload.analogy_opt_in === true;
+  if (payload.mode !== "joe" || !payload.trailing_question || laneADefault) return null;
   const accent = PERSONAS.joe.accent;
   const tq = payload.trailing_question;
   return (
@@ -597,15 +651,17 @@ function FollowupsZone({
 function FooterZone({
   payload,
   streaming,
-  onRegenerate,
+  onRegenerated,
 }: {
   payload: Partial<TurnPayload>;
   streaming: boolean;
-  onRegenerate?: () => void;
+  onRegenerated?: (payload: TurnPayload) => void;
 }) {
   const mode = payload.mode as Mode | undefined;
   const otherMode: Mode | undefined = mode === "john" ? "joe" : mode === "joe" ? "john" : undefined;
   const otherName = otherMode ? PERSONAS[otherMode].name : "other mode";
+  const [regenerating, setRegenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const copy = () => {
     const text = (payload.grounded ?? []).map((g) => stripMarkersUnconditional(g.text)).join("\n\n");
@@ -620,8 +676,28 @@ function FooterZone({
     }
   };
 
+  const messageId = payload.message_id;
+  const disabled = streaming || regenerating || !messageId || !otherMode;
+
+  const doRegenerate = async () => {
+    if (disabled || !messageId || !otherMode) return;
+    setError(null);
+    setRegenerating(true);
+    try {
+      // This card never mutates its own payload — the new turn is APPENDED by the parent, which
+      // owns the thread's turn list (see App.tsx's onRegenerated wiring).
+      const next = await regenerate(messageId, otherMode);
+      onRegenerated?.(next);
+    } catch (e) {
+      console.error("AnswerCard: regenerate failed", e);
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
   return (
-    <div data-testid="az-footer" style={{ display: "flex", gap: 8, paddingTop: 4 }}>
+    <div data-testid="az-footer" style={{ display: "flex", gap: 8, paddingTop: 4, flexWrap: "wrap", alignItems: "center" }}>
       <button
         data-testid="copy-answer-btn"
         onClick={copy}
@@ -631,21 +707,107 @@ function FooterZone({
       </button>
       <button
         data-testid="regenerate-btn"
-        disabled={streaming}
-        onClick={() => onRegenerate?.()}
+        disabled={disabled}
+        onClick={() => void doRegenerate()}
         style={{
           fontSize: 12,
           padding: "6px 12px",
           borderRadius: 8,
           border: "1px solid rgba(255,255,255,0.12)",
           background: "transparent",
-          color: streaming ? T.faint : T.muted,
-          cursor: streaming ? "not-allowed" : "pointer",
-          opacity: streaming ? 0.5 : 1,
+          color: disabled ? T.faint : T.muted,
+          cursor: disabled ? "not-allowed" : "pointer",
+          opacity: disabled ? 0.5 : 1,
         }}
       >
-        Regenerate as {otherName}
+        {regenerating ? "Regenerating…" : `Regenerate as ${otherName}`}
       </button>
+      {error && (
+        <span data-testid="regenerate-error" style={{ color: "#ef476f", fontSize: 12 }}>
+          Regenerate failed: {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/* ── Clarify chips (F1) ──────────────────────────────────────────────────────────────────────── */
+
+// The contract's `Clarify` shape carries exactly two option lists — operator_options (primary) and
+// goal_options (secondary). Nothing else is rendered here: there is no third "schema" option kind
+// in the contract, and this component does not invent one.
+function ClarifyZone({
+  payload,
+  streaming,
+  onClarify,
+}: {
+  payload: Partial<TurnPayload>;
+  streaming: boolean;
+  onClarify?: (operator?: string, goal?: string) => void;
+}) {
+  const [used, setUsed] = useState(false);
+  const clarify = payload.clarify;
+  const operatorOptions = clarify?.operator_options ?? [];
+  const goalOptions = clarify?.goal_options ?? [];
+
+  if (streaming || used || !clarify || (operatorOptions.length === 0 && goalOptions.length === 0)) {
+    return null;
+  }
+
+  const pick = (operator?: string, goal?: string) => {
+    setUsed(true);
+    onClarify?.(operator, goal);
+  };
+
+  return (
+    <div data-testid="az-clarify" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={MONO_LABEL}>sharpen this</div>
+      {operatorOptions.length > 0 && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {operatorOptions.map((op, i) => (
+            <button
+              key={`op-${i}`}
+              data-testid={`clarify-operator-${i}`}
+              onClick={() => pick(op, undefined)}
+              style={{
+                fontSize: 12.5,
+                fontWeight: 600,
+                padding: "7px 13px",
+                borderRadius: 20,
+                border: "1px solid rgba(255,255,255,0.18)",
+                background: "rgba(255,255,255,0.04)",
+                color: T.text,
+                cursor: "pointer",
+              }}
+            >
+              {op}
+            </button>
+          ))}
+        </div>
+      )}
+      {goalOptions.length > 0 && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {goalOptions.map((g, i) => (
+            <button
+              key={`goal-${i}`}
+              data-testid={`clarify-goal-${i}`}
+              onClick={() => pick(undefined, g)}
+              style={{
+                fontSize: 11.5,
+                fontWeight: 500,
+                padding: "5px 10px",
+                borderRadius: 16,
+                border: "1px solid rgba(255,255,255,0.1)",
+                background: "transparent",
+                color: T.muted,
+                cursor: "pointer",
+              }}
+            >
+              {g}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -660,17 +822,47 @@ export default function AnswerCard({
   liveTokens,
   onSubmitQuery,
   onOptInAnalogy,
-  onRegenerate,
+  onClarify,
+  onRegenerated,
 }: AnswerCardProps) {
+  // Shared selection for the marker↔source two-way highlight: a single number (or none). Tapping
+  // a marker or a source card with the SAME n that's already selected clears it; tapping a
+  // different n replaces it — either way, exactly one side is ever lit at a time.
+  const [selectedN, setSelectedN] = useState<number | null>(null);
+  const sourceRefs = useRef<Map<number, HTMLElement>>(new Map());
+
+  const registerSourceRef = (n: number | null, el: HTMLElement | null) => {
+    if (n == null) return;
+    if (el) sourceRefs.current.set(n, el);
+    else sourceRefs.current.delete(n);
+  };
+
+  const selectN = (n: number) => {
+    setSelectedN((prev) => {
+      const next = prev === n ? null : n;
+      if (next !== null) {
+        sourceRefs.current.get(next)?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+      }
+      return next;
+    });
+  };
+
   return (
     <div style={{ border: "1px solid rgba(255,255,255,0.09)", borderRadius: 16, background: T.cardBg, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
       <StageZone streaming={streaming} stageHistory={stageHistory} payload={payload} />
-      <SourcesZone sources={sources} citations={payload.citations ?? []} />
-      <GroundedZone payload={payload} streaming={streaming} liveTokens={liveTokens} />
+      <SourcesZone
+        sources={sources}
+        citations={payload.citations ?? []}
+        selectedN={selectedN}
+        onSelectN={selectN}
+        registerRef={registerSourceRef}
+      />
+      <GroundedZone payload={payload} streaming={streaming} liveTokens={liveTokens} selectedN={selectedN} onSelectN={selectN} />
       <BridgeZone payload={payload} sources={sources} onOptInAnalogy={onOptInAnalogy} />
       <TerminationZone payload={payload} onSubmitQuery={onSubmitQuery} />
       <FollowupsZone payload={payload} onSubmitQuery={onSubmitQuery} />
-      <FooterZone payload={payload} streaming={streaming} onRegenerate={onRegenerate} />
+      <FooterZone payload={payload} streaming={streaming} onRegenerated={onRegenerated} />
+      <ClarifyZone payload={payload} streaming={streaming} onClarify={onClarify} />
     </div>
   );
 }

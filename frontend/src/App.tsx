@@ -142,7 +142,10 @@ export default function App() {
     });
   };
 
-  const send = async (overrideQuery?: string, opts?: { optInAnalogy?: boolean }) => {
+  const send = async (
+    overrideQuery?: string,
+    opts?: { optInAnalogy?: boolean; operator?: string; goal?: string },
+  ) => {
     const q = (overrideQuery ?? input).trim();
     if (!q || sending) return;
     setInput("");
@@ -164,7 +167,16 @@ export default function App() {
     ]);
     try {
       await streamChat(
-        { query: q, mode, provider, model, thread_id: threadId, opt_in_analogy: opts?.optInAnalogy },
+        {
+          query: q,
+          mode,
+          provider,
+          model,
+          thread_id: threadId,
+          opt_in_analogy: opts?.optInAnalogy,
+          operator: opts?.operator,
+          goal: opts?.goal,
+        },
         (ev) => {
           if (ev.event === "stage") {
             updateLastAssistant((t) => ({
@@ -204,6 +216,29 @@ export default function App() {
     } finally {
       setSending(false);
     }
+  };
+
+  // Regenerate-in-other-mode succeeded (AnswerCard called api.regenerate directly and is handing
+  // us the resulting TurnPayload) — APPEND a new v2 turn, never overwrite the one that triggered
+  // it. `query` carries the originating turn's query forward so a later opt-in/clarify tap on the
+  // new card can still resubmit the same underlying question.
+  const appendRegenerated = (query: string, payload: TurnPayload) => {
+    setTurns((t) => [
+      ...t,
+      {
+        role: "assistant",
+        kind: "v2",
+        query,
+        payload,
+        streaming: false,
+        stageHistory: [],
+        liveTokens: "",
+        sources: [],
+      },
+    ]);
+    setThreadId(payload.thread_id);
+    setGraph(payload.graph as GraphData);
+    getThreads().then((r) => setThreads(r.threads)).catch(() => {});
   };
 
   const newChat = () => {
@@ -396,6 +431,8 @@ export default function App() {
                     liveTokens={turn.liveTokens}
                     onSubmitQuery={(q) => send(q)}
                     onOptInAnalogy={() => send(turn.query, { optInAnalogy: true })}
+                    onClarify={(operator, goal) => send(turn.query, { operator, goal })}
+                    onRegenerated={(payload) => appendRegenerated(turn.query, payload)}
                   />
                 ),
               )}

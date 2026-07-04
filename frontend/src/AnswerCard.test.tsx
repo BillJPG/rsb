@@ -117,6 +117,32 @@ describe("AnswerCard — lane A default", () => {
   });
 });
 
+describe("AnswerCard — zone-5 gating (controller ruling)", () => {
+  it("lane A + mode joe + analogy_opt_in renders NO termination zone; the trailing question still surfaces as the primary followup", () => {
+    const payload = basePayload({
+      lane: "A",
+      mode: "joe",
+      analogy_opt_in: true,
+      bridge: null,
+      trailing_question: "What tips a market the same way?",
+      related_followups: [],
+    });
+    render(
+      <AnswerCard
+        payload={payload}
+        streaming={false}
+        stageHistory={[]}
+        liveTokens=""
+        onSubmitQuery={noop}
+        onOptInAnalogy={noop}
+      />,
+    );
+    expect(screen.queryByTestId("az-termination")).toBeNull();
+    const primary = screen.getByTestId("followup-primary");
+    expect(primary).toHaveTextContent("What tips a market the same way?");
+  });
+});
+
 describe("AnswerCard — citation renderer integrity", () => {
   it("drops an orphan [n] marker (not in citations) but keeps the surrounding text", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

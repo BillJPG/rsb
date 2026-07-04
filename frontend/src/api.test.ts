@@ -187,6 +187,14 @@ describe("parseGroundedJson", () => {
     });
   });
 
+  it("degrades citations to [] when the v2 shape's citations field is not an array (e.g. a string)", () => {
+    const shape = { segments: [{ text: "hi [1]", citations: [1] }], citations: "oops-not-an-array" };
+    expect(parseGroundedJson(JSON.stringify(shape))).toEqual({
+      segments: [{ text: "hi [1]", citations: [1] }],
+      citations: [],
+    });
+  });
+
   it("returns empty and warns on malformed JSON", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(parseGroundedJson("{not json")).toEqual({ segments: [], citations: [] });
