@@ -3,7 +3,7 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from . import llm, rerank, retrieve, router, synth, trace, validator
+from . import llm, rerank, retrieve, router, synth, trace, validator, verify
 from .config import settings
 
 log = logging.getLogger("rsb.deep")
@@ -136,6 +136,13 @@ def _synthesize_and_persist(conn, *, query, evidence, deps, provider, model,
         report, citations = cleaned["grounded"], cleaned["citations"]
         box["output"] = {"n_segments": len(report), "n_citations": len(citations)}
 
+    citation_check = None
+    if settings.verify_enabled and citations:
+        with trace.span(conn, trace_id, "deep_verify", user_id=user_id) as box:
+            citation_check = verify.verify_citations(report, citations, numbered, deps.complete)
+            box["output"] = citation_check
+        emit({"event": "citation_check", **citation_check})
+
     bridge, bridge_note = _bridge_over_evidence(
         conn, query=query, evidence=evidence, deps=deps, user_id=user_id,
         trace_id=trace_id, emit=emit)
@@ -152,17 +159,18 @@ def _synthesize_and_persist(conn, *, query, evidence, deps, provider, model,
     mid = str(uuid.uuid4())
     conn.execute(
         "INSERT INTO message(id,thread_id,role,content,grounded_json,ungrounded_json,"
-        "followups_json,bridge_json,bridge_note,mode,lane,trace_id,provider,model,"
-        "created_at,user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "followups_json,bridge_json,bridge_note,citation_check_json,mode,lane,trace_id,"
+        "provider,model,created_at,user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (mid, thread_id, "assistant", None,
          json.dumps({"segments": report, "citations": citations}, default=str),
          json.dumps([]), json.dumps([]),
          json.dumps(bridge, default=str) if bridge else None, bridge_note,
+         json.dumps(citation_check, default=str) if citation_check else None,
          "john", "deep", trace_id, provider, model, now, user_id))
     conn.commit()
     emit({"event": "deep_done", "message_id": mid, "n_citations": len(citations)})
     return {"thread_id": thread_id, "message_id": mid, "report": report, "citations": citations,
-            "bridge": bridge, "bridge_note": bridge_note}
+            "bridge": bridge, "bridge_note": bridge_note, "citation_check": citation_check}
 
 
 def research(conn, *, query: str, deps, provider: str = "ollama", model: str = "",
