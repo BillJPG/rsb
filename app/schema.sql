@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS message (
   bridge_json        TEXT,            -- {claim,kind,far_domain,systematicity,pair_hash,endpoints?} or NULL
   followups_json     TEXT,            -- [str, ...] related follow-up questions
   bridge_note        TEXT,            -- honest "bridge search didn't complete" note, or NULL
+  citation_check_json TEXT,           -- {"markers":[{n,verdict}],"faithfulness":float} or NULL
   trailing_question  TEXT,            -- Joe Sharp mode only
   mode               TEXT,
   lane               TEXT,

@@ -95,10 +95,12 @@ def run_turn(
     goal: str | None = None,
     opt_in_analogy: bool = False,
     focus_mode: str = "both",
+    emit=None,
 ) -> dict:
-    """Non-streaming entrypoint: delegate to the single engine with no emit callback."""
+    """Delegate to the single engine. `emit` is optional (offline tests inspect the event stream
+    without going through the SSE adapter); omitted, it's the same no-emit-callback entrypoint."""
     return turn.run(
         conn, query=query, mode=mode, provider=provider, model=model, thread_id=thread_id,
         deps=deps, user_id=user_id, operator=operator, goal=goal, opt_in_analogy=opt_in_analogy,
-        focus_mode=focus_mode,
+        focus_mode=focus_mode, emit=emit,
     )

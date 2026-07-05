@@ -21,7 +21,7 @@ from concurrent.futures import TimeoutError as FuturesTimeout
 from datetime import datetime, timezone
 
 from . import contextualize, extractor, fixb, gate, kg, rerank, retrieve, router, synth, trace, \
-    validator
+    validator, verify
 from .config import settings
 
 log = logging.getLogger("rsb.turn")
@@ -236,6 +236,15 @@ def run(
         box["tokens_out"] = usage.get("tokens_out")
     _emit({"event": "grounded", "segments": grounded, "citations": citations})
 
+    # ---- verify (Phase 5): advisory faithfulness check — AFTER grounded is out, never blocks -----
+    citation_check = None
+    if settings.verify_enabled and citations:
+        _emit({"event": "stage", "stage": "verify", "label": "Checking citations"})
+        with trace.span(conn, trace_id, "verify", user_id=user_id) as box:
+            citation_check = verify.verify_citations(grounded, citations, numbered, deps.complete)
+            box["output"] = citation_check
+        _emit({"event": "citation_check", **citation_check})
+
     # ---- JOIN extract (Phase A is already out the door) ------------------------------------------
     _emit({"event": "stage", "stage": "extract", "label": "Extracting structure"})
     try:
@@ -375,14 +384,16 @@ def run(
     conn.execute(
         "INSERT INTO message(id,thread_id,role,content,grounded_json,ungrounded_json,bridge_json,"
         "followups_json,bridge_note,trailing_question,mode,lane,operator,confidence,trace_id,"
-        "provider,model,created_at,user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "provider,model,created_at,user_id,citation_check_json) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (mid, thread_id, "assistant", None,
          json.dumps({"segments": grounded, "citations": citations}, default=str),
          json.dumps(ungrounded, default=str),
          json.dumps(bridge, default=str) if bridge else None,
          json.dumps(followups, default=str),
          bridge_note,
-         tq, mode, lane, final_operator, conf, trace_id, provider, model, _now(), user_id),
+         tq, mode, lane, final_operator, conf, trace_id, provider, model, _now(), user_id,
+         json.dumps(citation_check, default=str) if citation_check else None),
     )
     conn.commit()
 

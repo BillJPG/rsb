@@ -8,7 +8,8 @@ _SCHEMA = pathlib.Path(__file__).parent / "schema.sql"
 _MIGRATIONS: dict[str, dict[str, str]] = {
     "thread": {"user_id": "TEXT NOT NULL DEFAULT 'local'"},
     "message": {"user_id": "TEXT NOT NULL DEFAULT 'local'", "trace_id": "TEXT",
-                "bridge_json": "TEXT", "followups_json": "TEXT", "bridge_note": "TEXT"},
+                "bridge_json": "TEXT", "followups_json": "TEXT", "bridge_note": "TEXT",
+                "citation_check_json": "TEXT"},
     "embedding": {"user_id": "TEXT NOT NULL DEFAULT 'local'"},
     "kg_node": {"user_id": "TEXT NOT NULL DEFAULT 'local'", "schema_tag": "TEXT",
                 "skeleton_json": "TEXT", "schema_lib_version": "TEXT"},
