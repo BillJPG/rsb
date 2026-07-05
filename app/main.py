@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import db, feedback, kg, pipeline, stream, thread_synth, trace, turn
+from . import db, feedback, kg, pipeline, route_model, stream, thread_synth, trace, turn
 from .config import PROVIDERS, settings
 
 app = FastAPI(title="RSB M0")
@@ -74,7 +74,7 @@ def providers():
 def chat(inp: ChatIn):
     provider = inp.provider or settings.default_provider
     models = PROVIDERS.get(provider, {}).get("models") or [settings.default_model]
-    model = inp.model or models[0]
+    model = route_model.pick_model(inp.query, provider, inp.model) or models[0]
     c = _db()
     try:
         return pipeline.run_turn(
@@ -119,7 +119,7 @@ def chat_regenerate(inp: RegenerateIn):
 def chat_stream(inp: ChatIn):
     provider = inp.provider or settings.default_provider
     models = PROVIDERS.get(provider, {}).get("models") or [settings.default_model]
-    model = inp.model or models[0]
+    model = route_model.pick_model(inp.query, provider, inp.model) or models[0]
 
     def gen():
         c = _db()

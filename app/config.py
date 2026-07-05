@@ -64,6 +64,12 @@ class Settings(BaseSettings):
     page_cache_ttl_days: int = 7
     fetch_user_agent: str = "RSB-research/0.1 (+research tool; contact via repo)"
 
+    # Phase 3 heuristic model router — OFF by default: with no hosted keys, deep=27b adds ~20s+
+    # synthesis latency per routed turn; flip on after a latency eval or when hosted keys land.
+    route_enabled: bool = False
+    route_fast_model: str = "qwen3.5:9b"
+    route_deep_model: str = "qwen3.5:27b"
+
     # B4 cache — cache entries older than this (days) are treated as misses and re-fetched
     cache_ttl_days: int = 7
 
