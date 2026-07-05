@@ -2,7 +2,7 @@ import logging
 import random
 import uuid
 
-from . import r3
+from . import deep, r3, retrieve, trace
 
 log = logging.getLogger("rsb.r1")
 
@@ -39,3 +39,54 @@ def krippendorff_alpha(units: list[list[float]]) -> float:
     if de == 0:
         return 1.0
     return 1.0 - do / de
+
+
+def arm_bridge(query: str, deps, conn) -> str:
+    """Arm 1: RSB's structural bridge over freshly-retrieved evidence (the real production path)."""
+    try:
+        evidence = retrieve.blend(query, None, conn)
+        bridge, _note = deep._bridge_over_evidence(
+            conn, query=query, evidence=evidence, deps=deps, user_id="r1",
+            trace_id=trace.new_trace_id(), emit=lambda _e: None)
+        return r3._deformat(bridge["claim"]) if bridge else "(no bridge)"
+    except Exception as e:  # noqa: BLE001 — one arm failing must not abort a long generate
+        log.warning("arm_bridge failed for %r: %s", query, e)
+        return "(generation failed)"
+
+
+def arm_plain(query: str, complete) -> str:
+    """Arm 2: plain-LLM analogy — no structure, no routing (r3's baseline prompt)."""
+    try:
+        text = complete([{"role": "user", "content": r3._ANALOGY_PROMPT.format(q=query)}],
+                        temperature=0.7)
+        return r3._deformat(text)
+    except Exception as e:  # noqa: BLE001
+        log.warning("arm_plain failed for %r: %s", query, e)
+        return "(generation failed)"
+
+
+def arm_retrieval(query: str, deps, conn) -> str:
+    """Arm 3: raw topical-retrieval baseline (novelty floor) — top-3 title/snippet, no analogy."""
+    try:
+        cands = deps.retrieve(query, None, conn) or []
+        lines = [f"{c.get('title', '')} — {(c.get('snippet') or '')[:160]}" for c in cands[:3]]
+        return r3._deformat(". ".join(lines)) or "(no results)"
+    except Exception as e:  # noqa: BLE001
+        log.warning("arm_retrieval failed for %r: %s", query, e)
+        return "(generation failed)"
+
+
+def generate_items(queries, deps, conn, seed: int = 7) -> list[dict]:
+    """One blinded item per (query, arm). Deformatted + shuffled so arms aren't separable."""
+    items = []
+    for q in queries:
+        arm_texts = {
+            "bridge": arm_bridge(q, deps, conn),
+            "plain": arm_plain(q, deps.complete),
+            "retrieval": arm_retrieval(q, deps, conn),
+        }
+        for arm, text in arm_texts.items():
+            items.append({"item_id": str(uuid.uuid4())[:8], "query": q, "text": text,
+                          "hidden_arm": arm})
+    random.Random(seed).shuffle(items)
+    return items
