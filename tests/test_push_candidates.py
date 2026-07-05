@@ -7,7 +7,7 @@ from app import db, feedback, push
 def _node(c, nid, domain, tag, skel):
     c.execute("INSERT INTO kg_node(id,user_id,label,kind,domain,schema_tag,skeleton_json,"
               "created_at) VALUES(?,?,?,?,?,?,?,?)",
-              (nid, "local", nid, "work", domain, tag, json.dumps(skel), "t"))
+              (nid, "local", nid, "topic", domain, tag, json.dumps(skel), "t"))
     c.commit()
 
 

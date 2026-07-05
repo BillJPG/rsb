@@ -17,7 +17,7 @@ def candidates(conn, new_node, user_id: str, *, threshold=None) -> list[dict]:
         return []
     rows = conn.execute(
         "SELECT id, domain, skeleton_json FROM kg_node "
-        "WHERE user_id=? AND schema_tag=? AND id!=? AND kind='work'",
+        "WHERE user_id=? AND schema_tag=? AND id!=? AND kind='topic'",
         (user_id, tag, new_node.get("id")),
     ).fetchall()
     out = []
