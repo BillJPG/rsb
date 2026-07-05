@@ -135,7 +135,7 @@ def run(
         with trace.span(conn, trace_id, "decompose", user_id=user_id, inp=effective_query) as box:
             try:
                 sub_queries = (deps.decompose(effective_query) or [])[:3]
-            except Exception as e:  # noqa: BLE001 — no decomposition is honest; proceed single-query
+            except Exception as e:  # noqa: BLE001 — degrade-open: proceed single-query
                 log.warning("decompose stage failed: %s", e)
             box["output"] = {"sub_queries": sub_queries}
 
