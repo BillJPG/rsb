@@ -96,9 +96,54 @@ def rerank(
     return out
 
 
+_CROSS_TOP = 15  # cross-encoder is O(candidates); only rerank the RRF head
+
+
 def _apply_cross(query, cands, order, cross):
     """Rerank the RRF top-15 with a cross-encoder; leave the tail in RRF order.
 
     (See Task 5.)
     """
-    return order
+    head = order[:_CROSS_TOP]
+    tail = order[_CROSS_TOP:]
+    try:
+        scores = cross(query, [_passage(cands[i]) for i in head])
+    except Exception as e:  # noqa: BLE001 — cross is best-effort; fall back to RRF
+        log.warning("rerank: cross-encoder failed, keeping RRF order: %s", e)
+        return order
+    # Sort by score descending, preserving original indices
+    head_sorted = [i for _, i in sorted(zip(scores, head), key=lambda t: t[0],
+                                        reverse=True)]
+    return head_sorted + tail
+
+
+def _import_flashrank():
+    """Import FlashRank if available, else return None.
+
+    Returns (Ranker, RerankRequest) or None.
+    """
+    try:
+        from flashrank import Ranker, RerankRequest  # noqa: F401
+        return (Ranker, RerankRequest)
+    except Exception:  # noqa: BLE001 — optional dependency; absence is not an error
+        return None
+
+
+def make_cross():
+    """Return a cross(query, passages)->scores backed by FlashRank, or None.
+
+    If flashrank is not installed, returns None (optional dependency).
+    """
+    mod = _import_flashrank()
+    if mod is None:
+        return None
+    Ranker, RerankRequest = mod
+    ranker = Ranker()  # tiny default ms-marco MiniLM ONNX model, CPU
+
+    def cross(query, passages):
+        passages_arg = [{"id": i, "text": t} for i, t in enumerate(passages)]
+        ranked = ranker.rerank(RerankRequest(query=query, passages=passages_arg))
+        by_id = {r["id"]: r["score"] for r in ranked}
+        return [by_id.get(i, 0.0) for i in range(len(passages))]
+
+    return cross
