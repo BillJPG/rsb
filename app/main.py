@@ -1,5 +1,7 @@
 import json
 import logging
+import time
+import uuid
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
@@ -36,6 +38,15 @@ class ChatIn(BaseModel):
     goal: str | None = None
     opt_in_analogy: bool = False
     focus_mode: str = "both"
+
+
+class OAChatIn(BaseModel):
+    messages: list[dict]
+    mode: str = "john"        # OpenAI callers want the answer, not the Socratic follow-up → Oracle
+    provider: str | None = None
+    model: str | None = None
+    focus_mode: str = "web"   # API callers default to Perplexity-like web citations
+    user_id: str = "local"
 
 
 @app.get("/health")
@@ -129,6 +140,45 @@ def chat_stream(inp: ChatIn):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@app.post("/v1/chat/completions")
+def openai_chat_completions(inp: OAChatIn):
+    """Minimal OpenAI-compatible shim → RSB engine.
+
+    Plus Perplexity-style citations and search_results.
+    """
+    user_msgs = [m for m in inp.messages if m.get("role") == "user"]
+    if not user_msgs:
+        raise HTTPException(status_code=400, detail="no user message")
+    query = user_msgs[-1].get("content") or ""
+    provider = inp.provider or settings.default_provider
+    models = PROVIDERS.get(provider, {}).get("models") or [settings.default_model]
+    model = inp.model or models[0]
+    c = _db()
+    try:
+        r = pipeline.run_turn(c, query=query, mode=inp.mode, provider=provider, model=model,
+                              user_id=inp.user_id, focus_mode=inp.focus_mode)
+    except Exception as e:  # noqa: BLE001 — surface structured (zero-silent-failure)
+        logging.getLogger("rsb.api").exception("openai shim turn failed")
+        return JSONResponse(status_code=502, content={"error": str(e)})
+    finally:
+        c.close()
+    content = "\n\n".join(seg["text"] for seg in r.get("grounded", []))
+    cites = r.get("citations", [])
+    return {
+        "id": f"chatcmpl-{uuid.uuid4().hex[:24]}",
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": f"{provider}:{model}",
+        "choices": [{"index": 0, "finish_reason": "stop",
+                     "message": {"role": "assistant", "content": content}}],
+        "usage": {},
+        "citations": [ct.get("url") for ct in cites if ct.get("url")],
+        "search_results": [{"title": ct.get("title"), "url": ct.get("url"),
+                            "snippet": ct.get("title"), "date": None} for ct in cites],
+        "trace_id": r.get("trace_id"),
+    }
 
 
 @app.get("/graph")
