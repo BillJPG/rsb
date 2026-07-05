@@ -1,5 +1,6 @@
 import logging
 import urllib.robotparser
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
@@ -133,4 +134,56 @@ def spans(text: str | None, max_words: int = 250,
         cur.extend(words)
     if cur:
         out.append(" ".join(cur))
+    return out
+
+
+def enrich(query: str, cands: list[dict], *, embed, conn=None,
+           k: int | None = None) -> list[dict]:
+    """Replace the first k candidates' snippets with their best query-matching
+    page span.
+
+    Parallel fetch (ThreadPoolExecutor), ONE batched embed call (query + every
+    span), cosine best-span per candidate. Degrade-open at every layer: fetch
+    miss / embed failure / no spans leaves the original snippet untouched.
+    Returns copies; never mutates caller dicts.
+    """
+    from .rerank import cosine  # noqa: E402 — lazy: keep import graph flat
+
+    k = k or settings.fetch_k
+    out = [dict(c) for c in (cands or [])]
+    targets = [(i, c["url"]) for i, c in enumerate(out[:k]) if c.get("url")]
+    if not targets:
+        return out
+
+    with ThreadPoolExecutor(max_workers=min(len(targets), 5)) as ex:
+        texts = list(ex.map(lambda t: fetch_page(t[1], conn=conn), targets))
+
+    per_cand: list[tuple[int, list[str]]] = []  # (candidate index, its spans)
+    all_spans: list[str] = []
+    for (i, _url), text in zip(targets, texts):
+        ss = spans(text)
+        if ss:
+            per_cand.append((i, ss))
+            all_spans.extend(ss)
+    if not all_spans:
+        return out
+
+    try:
+        vectors = embed([query] + all_spans)
+        if len(vectors) != len(all_spans) + 1:
+            raise ValueError(
+                f"embed returned {len(vectors)} for {len(all_spans) + 1} inputs"
+            )
+    except Exception as e:  # noqa: BLE001 — embed down = no enrichment
+        log.warning("enrich: embed failed, keeping original snippets: %s", e)
+        return out
+
+    qv, svs = vectors[0], vectors[1:]
+    pos = 0
+    for i, ss in per_cand:
+        scores = [cosine(qv, svs[pos + j]) for j in range(len(ss))]
+        pos += len(ss)
+        best = ss[max(range(len(ss)), key=lambda j: scores[j])]
+        out[i]["snippet"] = best[:800]
+        out[i]["enriched"] = True
     return out
