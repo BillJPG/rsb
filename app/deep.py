@@ -92,8 +92,9 @@ def research(conn, *, query: str, deps, provider: str = "ollama", model: str = "
             with trace.span(conn, trace_id, f"deep_read_r{rounds}", user_id=user_id) as box:
                 try:
                     enriched = deps.enrich(query, added, conn)
-                    by_url = {c.get("url"): c for c in enriched}
-                    evidence = [by_url.get(c.get("url"), c) for c in evidence]
+                    by_url = {c["url"]: c for c in enriched if c.get("url")}
+                    evidence = [by_url.get(c["url"], c) if c.get("url") else c
+                                for c in evidence]
                 except Exception as e:  # noqa: BLE001 — un-enriched snippets are honest
                     log.warning("deep read failed: %s", e)
                 box["output"] = {"n_enriched": sum(1 for c in evidence if c.get("enriched"))}

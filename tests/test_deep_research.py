@@ -89,3 +89,28 @@ def test_research_uses_enrich_when_wired():
                   provider="ollama", model="m")
     c.close()
     assert enriched["n"] >= 1
+
+
+def test_research_urlless_evidence_never_swapped():
+    # two url-less candidates must NOT collapse into one via the enrich merge
+    def fake_retrieve(q, k, conn):
+        return [
+            {"source": "web", "work_id": None, "title": "A", "snippet": "sa",
+             "url": None, "domain": "web", "year": None},
+            {"source": "web", "work_id": None, "title": "B", "snippet": "sb",
+             "url": None, "domain": "web", "year": None},
+        ]
+
+    def fake_enrich(q, cands, conn):
+        return [{**c, "snippet": f"ENRICHED {c['title']}", "enriched": True}
+                for c in cands]
+
+    c = db.connect(":memory:")
+    db.init_db(c)
+    complete = lambda m, **kw: '{"sufficient": true, "new_queries": []}'
+    r = deep.research(c, query="q", deps=_deps(fake_retrieve, complete,
+                                               enrich=fake_enrich),
+                      provider="ollama", model="m")
+    c.close()
+    # url-less items keep their ORIGINAL (un-enriched) dicts — no collapse/swap
+    assert r["n_sources"] == 2
