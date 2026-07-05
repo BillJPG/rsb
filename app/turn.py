@@ -20,7 +20,8 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
 from datetime import datetime, timezone
 
-from . import contextualize, extractor, fixb, gate, kg, retrieve, router, synth, trace, validator
+from . import contextualize, extractor, fixb, gate, kg, rerank, retrieve, router, synth, trace, \
+    validator
 from .config import settings
 
 log = logging.getLogger("rsb.turn")
@@ -51,6 +52,15 @@ def _run_extract(deps, text: str, user_id: str):
         return ext, None, (time.perf_counter() - t0) * 1000.0
     except Exception as e:  # noqa: BLE001 — a broken extraction degrades to None, never kills the turn
         return None, str(e), (time.perf_counter() - t0) * 1000.0
+
+
+def _safe_retrieve(retrieve_fn, q: str, k: int, conn) -> list[dict]:
+    """Blend convention for fan-out: one sub-query's failure contributes nothing, never raises."""
+    try:
+        return retrieve_fn(q, k, conn) or []
+    except Exception as e:  # noqa: BLE001
+        log.warning("retrieve fan-out failed for %r: %s", q, e)
+        return []
 
 
 def _first_domain(cands: list[dict]):
@@ -118,10 +128,33 @@ def run(
     executor = ThreadPoolExecutor(max_workers=1)
     extract_future = executor.submit(_run_extract, deps, effective_query, user_id)
 
+    # ---- decompose (Phase 3): fan-out sub-queries for retrieval breadth (deep lanes only) --------
+    sub_queries: list[str] = []
+    if lane in ("B", "C") and settings.decompose_enabled and deps.decompose:
+        _emit({"event": "stage", "stage": "decompose", "label": "Splitting the question"})
+        with trace.span(conn, trace_id, "decompose", user_id=user_id, inp=effective_query) as box:
+            try:
+                sub_queries = (deps.decompose(effective_query) or [])[:3]
+            except Exception as e:  # noqa: BLE001 — no decomposition is honest; proceed single-query
+                log.warning("decompose stage failed: %s", e)
+            box["output"] = {"sub_queries": sub_queries}
+
     # ---- retrieve (+ Fix-B for B/C) --------------------------------------------------------------
     _emit({"event": "stage", "stage": "retrieve", "label": "Searching OpenAlex + web"})
     with trace.span(conn, trace_id, "retrieve", user_id=user_id, inp=effective_query) as box:
-        cands = deps.retrieve(effective_query, settings.retrieve_k, conn)
+        queries = [effective_query] + sub_queries
+        if len(queries) == 1:
+            cands = deps.retrieve(effective_query, settings.retrieve_k, conn)
+        else:
+            # parallel fan-out; single-conn sharing is safe (see fetch.enrich note). Primary
+            # query's results stay first so provider-order signals favor the user's real question.
+            with ThreadPoolExecutor(max_workers=min(len(queries), 3)) as ex:
+                results = list(ex.map(
+                    lambda q: _safe_retrieve(deps.retrieve, q, settings.retrieve_k, conn), queries))
+            merged: list[dict] = []
+            for r_ in results:
+                merged.extend(r_)
+            cands = rerank.dedup_by_url(merged)
         fixb_out = None
         if lane in ("B", "C") and settings.fixb_enabled:
             kept, dropped = fixb.relevance_gate(effective_query, gate_operator, cands, deps.complete)

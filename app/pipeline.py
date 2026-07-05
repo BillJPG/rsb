@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from . import db, extractor, fetch, llm, retrieve, turn
+from . import decompose as decompose_mod
 from . import rerank as _rerank_mod
 from .config import settings
 
@@ -42,6 +43,10 @@ class Deps:
     # None disables it (existing offline tests build Deps without this kwarg and must keep
     # skipping the stage).
     enrich: Callable[[str, list[dict], Any], list[dict]] | None = None
+    # Phase 3 Task 3: decompose the query into sub-queries for retrieval fan-out.
+    # (query) -> sub_queries. None disables it (existing offline tests build Deps without this
+    # kwarg and must keep skipping the stage — single-query retrieval only).
+    decompose: Callable[[str], list[str]] | None = None
 
 
 def default_deps(provider: str, model: str) -> Deps:
@@ -66,6 +71,9 @@ def default_deps(provider: str, model: str) -> Deps:
         rerank=_do_rerank if settings.rerank_enabled else None,
         enrich=(lambda q, cands, conn: fetch.enrich(q, cands, embed=llm.embed, conn=conn))
         if settings.fetch_enabled else None,
+        decompose=(lambda q: decompose_mod.decompose(
+            q, functools.partial(llm.complete, provider=provider, model=model)))
+        if settings.decompose_enabled else None,
     )
 
 
