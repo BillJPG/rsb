@@ -79,6 +79,10 @@ class Settings(BaseSettings):
     deep_max_sources: int = 24
     deep_synth_k: int = 10
 
+    # Phase 5 faithfulness verifier — LLM-as-judge entailment per cited
+    # sentence (advisory only)
+    verify_enabled: bool = True
+
     # B4 cache — cache entries older than this (days) are treated as misses and re-fetched
     cache_ttl_days: int = 7
 
