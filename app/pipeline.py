@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from . import db, extractor, llm, retrieve, turn
+from . import db, extractor, fetch, llm, retrieve, turn
 from . import rerank as _rerank_mod
 from .config import settings
 
@@ -38,6 +38,10 @@ class Deps:
     # Task 6: the rerank middle. (query, candidates, conn) -> reranked candidates. None disables it
     # (existing offline tests build Deps without this kwarg and must keep skipping the stage).
     rerank: Callable[[str, list[dict], Any], list[dict]] | None = None
+    # Phase 2 Task 5: content-fetch enrich. (query, candidates, conn) -> enriched candidates.
+    # None disables it (existing offline tests build Deps without this kwarg and must keep
+    # skipping the stage).
+    enrich: Callable[[str, list[dict], Any], list[dict]] | None = None
 
 
 def default_deps(provider: str, model: str) -> Deps:
@@ -60,6 +64,8 @@ def default_deps(provider: str, model: str) -> Deps:
         stream=stream,
         thread_conn=lambda: db.connect(settings.db_path),
         rerank=_do_rerank if settings.rerank_enabled else None,
+        enrich=(lambda q, cands, conn: fetch.enrich(q, cands, embed=llm.embed, conn=conn))
+        if settings.fetch_enabled else None,
     )
 
 

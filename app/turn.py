@@ -147,6 +147,16 @@ def run(
     _emit({"event": "stage", "stage": "retrieved", "label": f"{len(cands)} sources · {ng} grounded",
            "n": len(cands)})
 
+    # ---- fetch (Phase 2): replace top candidates' snippets with best full-text span ------------
+    if settings.fetch_enabled and deps.enrich and cands:
+        _emit({"event": "stage", "stage": "fetch", "label": "Reading sources"})
+        with trace.span(conn, trace_id, "fetch", user_id=user_id, inp=effective_query) as box:
+            try:
+                cands = deps.enrich(effective_query, cands, conn)
+            except Exception as e:  # noqa: BLE001 — degrade to un-enriched snippets
+                log.warning("fetch stage failed: %s", e)
+            box["output"] = {"n_enriched": sum(1 for c in cands if c.get("enriched"))}
+
     # ---- rerank (the RAG middle): RRF(dense+provider) + optional cross-encoder -> top rerank_k --
     if settings.rerank_enabled and deps.rerank and cands:
         _emit({"event": "stage", "stage": "rerank", "label": "Ranking sources"})
