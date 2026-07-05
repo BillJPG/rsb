@@ -1,8 +1,9 @@
 import json
 import logging
+import uuid
 from datetime import datetime, timedelta, timezone
 
-from . import feedback, router
+from . import feedback, graduation, router
 from .config import settings
 
 log = logging.getLogger("rsb.push")
@@ -60,3 +61,24 @@ def dedup(conn, cands, user_id: str, *, cooldown_days=None) -> list[dict]:
     ):
         blocked.add(r["pair_hash"])
     return [c for c in cands if c["pair_hash"] not in blocked]
+
+
+def push_on_insertion(conn, new_node, user_id: str = "local", *, session_pushed: int = 0,
+                      session_id=None, r2_path=None) -> dict:
+    """B8 engine: gated by B9 + session cap; surface ONE bridge, queue the rest (no-spam)."""
+    if not graduation.graduated(conn, user_id, r2_path=r2_path)["graduated"]:
+        return {"surfaced": None, "queued": [], "gated": "not_graduated"}
+    if session_pushed >= settings.push_session_cap:
+        return {"surfaced": None, "queued": [], "gated": "session_cap"}
+    fresh = dedup(conn, candidates(conn, new_node, user_id), user_id)
+    if not fresh:
+        return {"surfaced": None, "queued": [], "gated": None}
+    top, queued = fresh[0], fresh[1:]
+    conn.execute(
+        "INSERT INTO bridge_surfaced(id,user_id,pair_hash,surfaced_at,dismissed,session_id) "
+        "VALUES(?,?,?,?,?,?)",
+        (str(uuid.uuid4()), user_id, top["pair_hash"],
+         datetime.now(timezone.utc).isoformat(), 0, session_id),
+    )
+    conn.commit()
+    return {"surfaced": top, "queued": queued, "gated": None}

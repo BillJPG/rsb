@@ -8,7 +8,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import db, deep, feedback, kg, pipeline, route_model, stream, thread_synth, trace, turn
+from . import (db, deep, feedback, graduation, kg, pipeline, route_model, stream, thread_synth,
+               trace, turn)
 from .config import PROVIDERS, settings
 
 app = FastAPI(title="RSB M0")
@@ -310,6 +311,15 @@ def admin_latency():
     c = _db()
     try:
         return trace.stage_latencies(c)
+    finally:
+        c.close()
+
+
+@app.get("/admin/graduation")
+def admin_graduation(user_id: str = "local"):
+    c = _db()
+    try:
+        return graduation.graduated(c, user_id)
     finally:
         c.close()
 
