@@ -108,8 +108,10 @@ def spans(text: str | None, max_words: int = 250,
     """Chunk clean text into self-contained spans.
 
     Paragraph-accumulating: paragraphs merge until max_words; an oversize
-    paragraph hard-splits; a trailing span shorter than min_words merges
-    back into its predecessor.
+    paragraph hard-splits. Short trailing spans are allowed: merging one back
+    into a flushed predecessor provably always exceeds max_words, and a tiny
+    tail is harmless downstream. min_words is kept in the signature for
+    interface stability but is currently unused.
     """
     if not text:
         return []
@@ -131,8 +133,4 @@ def spans(text: str | None, max_words: int = 250,
         cur.extend(words)
     if cur:
         out.append(" ".join(cur))
-    if len(out) >= 2 and len(out[-1].split()) < min_words:
-        if len(out[-2].split()) + len(out[-1].split()) <= max_words:
-            tail = out.pop()
-            out[-1] = out[-1] + " " + tail
     return out
