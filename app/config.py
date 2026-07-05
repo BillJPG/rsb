@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     route_fast_model: str = "qwen3.5:9b"
     route_deep_model: str = "qwen3.5:27b"
 
+    # Phase 3 sub-query decomposition (lanes B/C only — Lane A keeps its
+    # first-token budget)
+    decompose_enabled: bool = True
+
     # B4 cache — cache entries older than this (days) are treated as misses and re-fetched
     cache_ttl_days: int = 7
 
