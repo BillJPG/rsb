@@ -2,8 +2,24 @@ from app import db, pipeline
 from app.config import settings
 
 _MIXED = [
-    {"source": "openalex", "work_id": "W1", "title": "Ac", "snippet": "a", "url": "u1", "domain": "econ", "year": 2020},
-    {"source": "web", "work_id": None, "title": "Web", "snippet": "w", "url": "u2", "domain": "web", "year": None},
+    {
+        "source": "openalex",
+        "work_id": "W1",
+        "title": "Ac",
+        "snippet": "a",
+        "url": "u1",
+        "domain": "econ",
+        "year": 2020,
+    },
+    {
+        "source": "web",
+        "work_id": None,
+        "title": "Web",
+        "snippet": "w",
+        "url": "u2",
+        "domain": "web",
+        "year": None,
+    },
 ]
 
 def _deps():

@@ -139,6 +139,8 @@ def run(
         cands = [c for c in cands if c.get("source") == "web"]
     elif focus_mode == "academic":
         cands = [c for c in cands if c.get("work_id")]
+    elif focus_mode != "both":
+        log.warning("turn: unrecognized focus_mode %r — treating as 'both'", focus_mode)
     cite_web = focus_mode == "web"
 
     ng = sum(1 for c in cands if c.get("work_id"))
