@@ -45,6 +45,10 @@ here instead of a silent improvisation. BLOCKING items must be empty before any 
 | 2026-07-05 | Phase 3: should the LLM auto-set focus_mode? | NO — deliberate: focus_mode is the user's Option-C toggle; an LLM override would fight the UI. Decompose only fans sub-queries. |
 | 2026-07-05 | Phase 3: needs_multistep flag from the report — build now? | DEFERRED to Phase 4 — its only consumer is the agentic loop; decompose's lane-B/C gate is the interim complexity proxy. |
 | 2026-07-05 | Phase 3: model router — why config-OFF? | route_enabled=False shipped dark: no hosted keys, and deep=27b adds ~20s+ synthesis latency per routed turn; heuristic router (route_model.py) is fully wired+tested — flip after a latency eval or when hosted keys land. |
+| 2026-07-05 | Phase 4: LangGraph subgraph for the deep loop (per report)? | NO — repo deleted LangGraph in Phase 3b (turn.run is the single engine); deep.research is a plain bounded Python loop per house style. |
+| 2026-07-05 | Phase 4: bisociation in deep mode? | YES (scope-audit amendment, user-approved) — _bridge_over_evidence runs extract→route→reframe→systematicity→bridge_pass over accumulated evidence, Lane-C posture, persisted as bridge_json/bridge_note. Deep mode = Perplexity breadth + RSB structural bridge. KG write for deep runs is still a seam. |
+| 2026-07-05 | Phase 4: deep-mode frontend surface? | SEAM — backend + /research API only this phase; lane='deep' on message rows marks them for a future Deep tab / renderer. |
+| 2026-07-05 | Phase 4: deep synth caps top-k positionally not by rerank? | SEAM — deep deps carry no embed callable in the synth path; evidence[:deep_synth_k] is positional. Rerank-based cap would need embed wired into the deep path. |
 
 ## Perplexity-lite deferred checklist (2026-07-05 — fix when system is complete, none block current phases)
 
