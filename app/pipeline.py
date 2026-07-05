@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from . import db, extractor, llm, retrieve, turn
+from . import rerank as _rerank_mod
 from .config import settings
 
 log = logging.getLogger("rsb.pipeline")
@@ -13,6 +14,13 @@ log = logging.getLogger("rsb.pipeline")
 # for both /chat and /chat/stream; this module just holds the dependency-injection struct + the
 # `run_turn` delegation the existing offline tests import. Everything runs fully offline in tests by
 # stubbing `retrieve` + `complete` (and `extract`/`thread_conn` when the extractor is in the loop).
+
+# Optional cross-encoder: build ONCE per process (model load is expensive) — never per turn.
+try:
+    _CROSS = _rerank_mod.make_cross() if settings.rerank_enabled else None
+except Exception as e:  # noqa: BLE001 — a broken optional dep disables the cross-encoder, never breaks deps
+    logging.getLogger("rsb.pipeline").warning("make_cross failed, disabling cross-encoder: %s", e)
+    _CROSS = None
 
 
 def _default_thread_conn():
@@ -41,18 +49,8 @@ def default_deps(provider: str, model: str) -> Deps:
     stream = (functools.partial(llm.stream_chat, provider=provider, model=model)
               if provider == "ollama" else None)
 
-    from . import rerank as _rerank
-    try:
-        # Task 5 carry-forward: make_cross() instantiates a model OUTSIDE its import-guard, so a
-        # present-but-broken flashrank install can raise here — degrade to no cross-encoder, never
-        # break deps construction.
-        _cross = _rerank.make_cross() if settings.rerank_enabled else None
-    except Exception as e:  # noqa: BLE001 — optional cross-encoder is best-effort; degrade to None
-        log.warning("default_deps: make_cross failed, disabling cross-encoder: %s", e)
-        _cross = None
-
     def _do_rerank(q, cands, conn):
-        return _rerank.rerank(q, cands, embed=llm.embed, cross=_cross, conn=conn)
+        return _rerank_mod.rerank(q, cands, embed=llm.embed, cross=_CROSS, conn=conn)
 
     return Deps(
         retrieve=retrieve.blend,

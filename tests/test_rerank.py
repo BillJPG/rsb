@@ -40,3 +40,12 @@ def test_rerank_orders_by_query_similarity():
     out = rerank.rerank("the query", cands, embed=fake_embed, k_out=2)
     assert out[0]["url"] == "u2"
     assert "rerank" in out[0] and out[0]["rerank"]["rank"] == 0
+
+
+def test_rerank_degrades_to_provider_order_on_embed_failure():
+    cands = [{"url": f"u{i}", "title": t, "snippet": t} for i, t in enumerate(["a", "b", "c"])]
+    def boom(texts):
+        raise RuntimeError("embed down")
+    out = rerank.rerank("q", cands, embed=boom, k_out=2)
+    assert [c["url"] for c in out] == ["u0", "u1"]  # provider order, truncated to k_out
+    assert "rerank" not in out[0]                    # no fabricated scores

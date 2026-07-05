@@ -147,6 +147,9 @@ def openai_chat_completions(inp: OAChatIn):
     """Minimal OpenAI-compatible shim → RSB engine.
 
     Plus Perplexity-style citations and search_results.
+
+    Single-shot: uses only the last user message; each call is a fresh thread with no
+    conversation history.
     """
     user_msgs = [m for m in inp.messages if m.get("role") == "user"]
     if not user_msgs:

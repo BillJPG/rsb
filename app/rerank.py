@@ -65,6 +65,8 @@ def rerank(
     dense_scores = [0.0] * len(cands)
     try:
         vectors = embed([query] + [_passage(c) for c in cands])
+        if len(vectors) != len(cands) + 1:
+            raise ValueError(f"embed returned {len(vectors)} vectors for {len(cands) + 1} inputs")
         qv, cvs = vectors[0], vectors[1:]
         dense_scores = [cosine(qv, v) for v in cvs]
     except Exception as e:  # noqa: BLE001 — degrade to provider order
