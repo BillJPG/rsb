@@ -165,3 +165,33 @@ def extract_json(text: str) -> dict:
     # truncated: close a dangling string, then every still-open [ or { in reverse.
     repair = ('"' if in_str else "") + "".join("}" if c == "{" else "]" for c in reversed(stack))
     return json.loads(t + repair)
+
+
+def embed(
+    texts: list[str],
+    *,
+    provider: str = "ollama",
+    model: str | None = None,
+    timeout: float = 30.0,
+) -> list[list[float]]:
+    """Embed texts via the OpenAI-compatible /embeddings endpoint (Ollama serves it locally).
+
+    Returns one vector per input, input order preserved. Raises on transport/HTTP error — the
+    reranker's caller degrades to pre-rerank order (zero-silent-failure), never a silent
+    zero-vector.
+    """
+    p = PROVIDERS.get(provider) or PROVIDERS[settings.default_provider]
+    model = model or settings.embed_model
+    headers = {}
+    key = p.get("key") or ""
+    if key and provider != "ollama":
+        headers["Authorization"] = f"Bearer {key}"
+    r = httpx.post(
+        p["base_url"].rstrip("/") + "/embeddings",
+        json={"model": model, "input": list(texts)},
+        headers=headers,
+        timeout=timeout,
+    )
+    r.raise_for_status()
+    data = r.json().get("data") or []
+    return [d["embedding"] for d in data]

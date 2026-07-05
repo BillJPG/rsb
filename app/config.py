@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     tavily_timeout: float = 20.0
 
     retrieve_k: int = 8
+    embed_model: str = "nomic-embed-text"
 
     # B4 cache — cache entries older than this (days) are treated as misses and re-fetched
     cache_ttl_days: int = 7
