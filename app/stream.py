@@ -2,7 +2,7 @@ import json
 import queue
 import threading
 
-from . import turn
+from . import deep, turn
 from .pipeline import default_deps
 
 # SSE adapter over the single engine (Task 6). `turn.run` is synchronous and pushes events through an
@@ -46,3 +46,29 @@ def stream_turn(conn, *, query, mode, provider, model, thread_id=None, deps=None
         # worker is still mid-turn on it. The worker runs to completion (its writes land; the
         # remaining queue items just go unread), then we return and the conn is safe to close.
         t.join()
+
+
+def stream_research(conn, args: dict):
+    """SSE adapter for deep.research — same queue-worker pattern as stream_turn."""
+    q: queue.Queue = queue.Queue()
+
+    def _worker():
+        try:
+            result = deep.research(conn, deps=default_deps(args["provider"], args["model"]),
+                                   emit=q.put, **args)
+            q.put({"event": "deep_result", "payload": result})
+        except Exception as e:  # noqa: BLE001 — surface as SSE error, never drop the stream
+            q.put({"event": "error", "message": str(e)})
+        finally:
+            q.put(None)
+
+    t = threading.Thread(target=_worker)
+    t.start()
+    try:
+        while True:
+            ev = q.get()
+            if ev is None:
+                break
+            yield _sse(ev)
+    finally:
+        t.join()  # same conn-safety join as stream_turn

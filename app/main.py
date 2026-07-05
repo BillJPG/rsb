@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import db, feedback, kg, pipeline, route_model, stream, thread_synth, trace, turn
+from . import db, deep, feedback, kg, pipeline, route_model, stream, thread_synth, trace, turn
 from .config import PROVIDERS, settings
 
 app = FastAPI(title="RSB M0")
@@ -140,6 +140,53 @@ def chat_stream(inp: ChatIn):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+class ResearchIn(BaseModel):
+    query: str
+    provider: str | None = None
+    model: str | None = None
+    thread_id: str | None = None
+    user_id: str = "local"
+
+
+def _research_args(inp: ResearchIn) -> dict:
+    provider = inp.provider or settings.default_provider
+    models = PROVIDERS.get(provider, {}).get("models") or [settings.default_model]
+    return {"query": inp.query, "provider": provider, "model": inp.model or models[0],
+            "thread_id": inp.thread_id, "user_id": inp.user_id}
+
+
+@app.post("/research")
+def research_endpoint(inp: ResearchIn):
+    """Deep-research mode: bounded multi-round search/read/reflect loop -> one cited report."""
+    args = _research_args(inp)
+    c = _db()
+    try:
+        return deep.research(c, deps=pipeline.default_deps(args["provider"], args["model"]),
+                             **args)
+    except Exception as e:  # noqa: BLE001 — zero-silent-failure: structured 502 + full traceback
+        logging.getLogger("rsb.api").exception("research failed")
+        return JSONResponse(status_code=502, content={"error": str(e)})
+    finally:
+        c.close()
+
+
+@app.post("/research/stream")
+def research_stream(inp: ResearchIn):
+    args = _research_args(inp)
+
+    def gen():
+        c = _db()
+        try:
+            yield from stream.stream_research(c, args)
+        except Exception as e:  # noqa: BLE001
+            yield f"data: {json.dumps({'event': 'error', 'message': str(e)})}\n\n"
+        finally:
+            c.close()
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.post("/v1/chat/completions")
