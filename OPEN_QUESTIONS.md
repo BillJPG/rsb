@@ -61,3 +61,7 @@ Live-verify PASSED all surfaces (rerank live in trace+SSE, sources-first orderin
 - [ ] **Regenerate uses pre-enrich snippets** — B5 candidate snapshot is taken before the fetch stage, so regenerate-in-other-mode re-synthesizes from thin API snippets (silently weaker than the original enriched answer). Consistent-degrade; snapshot post-enrich or document.
 - [ ] **Best-span 800-char cut can land mid-sentence** — trim at a word/sentence boundary instead.
 - [ ] **Robots politeness** — no Crawl-delay honoring; up to 5 parallel fetches may hit one host concurrently. Fine at fetch_k=5; revisit if volume grows.
+- [ ] **Regenerate candidate-set amplification (P3 widened a pre-existing gap)** — regenerate synthesizes over the cached pre-rerank merged pool (now ~19 with fan-out) with no rerank/fetch, vs the original turn's rerank_k=6; a regenerated card can cite sources the original never showed. Fix = rerank/cap inside regenerate, or persist the post-rerank set.
+- [ ] **Fix-B prompt grows with fan-out breadth** — relevance gate now sees ~19 candidates on lanes B/C (one LLM call, longer prompt). Bounded; watch latency.
+- [ ] **Near-duplicate sub-queries can double-fetch** — decompose only drops the exact primary match; two sub-queries normalizing to the same cache key both hit network in parallel (idempotent, wasted work only).
+- [ ] **Router (when enabled) routes on the RAW pre-condense query** — a terse follow-up routes 'fast' even if it condenses complex; add a comment/fix when route_enabled graduates.
