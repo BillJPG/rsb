@@ -81,3 +81,13 @@ R1 3-arm blinded harness live-verified: real items generated across bridge/plain
 - [ ] **Interval Krippendorff α** — cross-check against the `krippendorff` PyPI package is a seam (formula verified against the canonical worked example = 0.849).
 - [ ] **Full 15-query generate is a long offline job** — bridge arm ~90s/query on 27b (extraction ×2 + route + reframe + bridge_pass); the 3-query smoke proves the harness.
 - [ ] **surprise_useful_rate feeds B9 graduation** — B8 push + B9 graduation still UNBUILT (they consume this rate); R1 is the tool that will justify/gate them once real ratings land.
+
+## Phase 5 faithfulness verifier (2026-07-05 — LLM-judge MVP, live-verified both surfaces)
+
+verify.py (LLM-as-judge entailment via Ollama, advisory) wired into turn.run + deep, persisted as citation_check_json, runs AFTER grounded/report emit. LIVE: /chat faithfulness 0.67 (real qwen: [1]×2 supported, [3] unsupported); /research faithfulness 0.75 (12 markers). Deferred / seams:
+- [ ] **NLI-model upgrade** — LLM-judge is the MVP; a dedicated NLI (DeBERTa-v3-MNLI) or Bespoke-MiniCheck would be more accurate/cheaper per call. Seam.
+- [ ] **Advisory only** — verifier annotates faithfulness + per-marker verdicts; it does NOT strip markers or rewrite prose (renderer already drops orphan [n]; wrong-but-present attribution is surfaced, not deleted). By design.
+- [ ] **Frontend faithfulness badge** — citation_check_json persisted but no UI renders it yet. Seam (like lane='deep').
+- [ ] **judge_one "not supported" negation edge** — a spaced negation ("not supported") → "supported" (find('unsupported')==-1). NOT observed in live smoke (real qwen returned clean one-word verdicts per the prompt), but harden with a "not support" check if a real model ever gets chatty.
+- [ ] **turn.py verify block has no try/except wrapper** — verify_citations can't raise given validator.clean inputs, but a wrapper would match the fetch/rerank/decompose span idiom. Cosmetic.
+- [ ] **verify adds one LLM call per cited marker post-stream** — bounded by citation count, off the first-token path (runs after grounded emit); watch aggregate latency on long deep reports (12 markers = 12 judge calls).
