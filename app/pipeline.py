@@ -1,10 +1,13 @@
 import functools
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
 
 from . import db, extractor, llm, retrieve, turn
 from .config import settings
+
+log = logging.getLogger("rsb.pipeline")
 
 # Thin façade: the LangGraph pipeline is GONE (Task 6). `turn.run` is the single orchestration engine
 # for both /chat and /chat/stream; this module just holds the dependency-injection struct + the
@@ -24,6 +27,9 @@ class Deps:
     extract: Callable[[str, Any, str], dict] | None = None  # (text, conn, user_id) -> extraction
     stream: Callable | None = None                          # ollama-only token stream for Phase A
     thread_conn: Callable[[], Any] = _default_thread_conn   # fresh conn for the off-thread extractor
+    # Task 6: the rerank middle. (query, candidates, conn) -> reranked candidates. None disables it
+    # (existing offline tests build Deps without this kwarg and must keep skipping the stage).
+    rerank: Callable[[str, list[dict], Any], list[dict]] | None = None
 
 
 def default_deps(provider: str, model: str) -> Deps:
@@ -34,6 +40,20 @@ def default_deps(provider: str, model: str) -> Deps:
     # stream_chat is ollama-native only this phase; wire it for ollama, else non-stream (None).
     stream = (functools.partial(llm.stream_chat, provider=provider, model=model)
               if provider == "ollama" else None)
+
+    from . import rerank as _rerank
+    try:
+        # Task 5 carry-forward: make_cross() instantiates a model OUTSIDE its import-guard, so a
+        # present-but-broken flashrank install can raise here — degrade to no cross-encoder, never
+        # break deps construction.
+        _cross = _rerank.make_cross() if settings.rerank_enabled else None
+    except Exception as e:  # noqa: BLE001 — optional cross-encoder is best-effort; degrade to None
+        log.warning("default_deps: make_cross failed, disabling cross-encoder: %s", e)
+        _cross = None
+
+    def _do_rerank(q, cands, conn):
+        return _rerank.rerank(q, cands, embed=llm.embed, cross=_cross, conn=conn)
+
     return Deps(
         retrieve=retrieve.blend,
         complete=functools.partial(llm.complete, provider=provider, model=model),
@@ -41,6 +61,7 @@ def default_deps(provider: str, model: str) -> Deps:
             text, extract_complete, conn=conn, user_id=user_id),
         stream=stream,
         thread_conn=lambda: db.connect(settings.db_path),
+        rerank=_do_rerank if settings.rerank_enabled else None,
     )
 
 

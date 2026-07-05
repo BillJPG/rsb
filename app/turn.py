@@ -147,6 +147,17 @@ def run(
     _emit({"event": "stage", "stage": "retrieved", "label": f"{len(cands)} sources · {ng} grounded",
            "n": len(cands)})
 
+    # ---- rerank (the RAG middle): RRF(dense+provider) + optional cross-encoder -> top rerank_k --
+    if settings.rerank_enabled and deps.rerank and cands:
+        _emit({"event": "stage", "stage": "rerank", "label": "Ranking sources"})
+        with trace.span(conn, trace_id, "rerank", user_id=user_id, inp=effective_query) as box:
+            try:
+                cands = deps.rerank(effective_query, cands, conn)
+            except Exception as e:  # noqa: BLE001 — degrade open, never kill the turn
+                log.warning("rerank stage failed: %s", e)
+            box["output"] = {"n_out": len(cands),
+                             "order": [c.get("work_id") or c.get("url") for c in cands]}
+
     numbered = synth.number_candidates(cands, cite_web=cite_web)
     _emit({"event": "sources", "sources": [
         {"n": c.get("n"), "work_id": c.get("work_id"), "title": c.get("title"),
