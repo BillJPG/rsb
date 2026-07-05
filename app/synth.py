@@ -24,13 +24,16 @@ _GROUNDED_INSTRUCTION = (
 )
 
 
-def number_candidates(candidates: list[dict]) -> list[dict]:
-    """Assign `n` 1..k in order to OpenAlex candidates (work_id present); web candidates get None."""
+def number_candidates(candidates: list[dict], cite_web: bool = False) -> list[dict]:
+    """Assign `n` 1..k in list order. Default: only OpenAlex works (work_id) are numbered — a web
+    candidate with a number would let the model cite an un-vetted source as if it were grounded.
+    cite_web=True: web candidates are real URL-backed sources and ARE numbered.
+    """
     out = []
     n = 0
     for c in candidates or []:
         c2 = dict(c)
-        if c2.get("work_id"):
+        if c2.get("work_id") or cite_web:
             n += 1
             c2["n"] = n
         else:
@@ -39,22 +42,41 @@ def number_candidates(candidates: list[dict]) -> list[dict]:
     return out
 
 
-def build_grounded_messages(query: str, numbered: list[dict]) -> list[dict]:
-    """Single user message: numbered sources block, then unnumbered web-context block."""
+_GROUNDED_INSTRUCTION_WEB = (
+    "Write a concise grounded answer in plain prose; cite the numbered sources inline as [n] "
+    "immediately after the claim each supports; every factual claim needs a [n]; no analogies here."
+)
+
+
+def build_grounded_messages(
+    query: str, numbered: list[dict], cite_web: bool = False
+) -> list[dict]:
+    """Single user message: numbered sources block, then (academic mode) an unnumbered web block."""
     src_lines = [
-        f"[{c['n']}] {c.get('title', '')} — {c.get('snippet', '')}" for c in numbered if c.get("n")
+        f"[{c['n']}] {c.get('title', '')} — {c.get('snippet', '')}"
+        for c in numbered
+        if c.get("n")
     ]
     web_lines = [
-        f"{c.get('title', '')} — {c.get('snippet', '')}" for c in numbered if not c.get("n")
+        f"{c.get('title', '')} — {c.get('snippet', '')}"
+        for c in numbered
+        if not c.get("n")
     ]
     sources_block = "\n".join(src_lines) if src_lines else "(no numbered sources)"
-    web_block = "\n".join(web_lines) if web_lines else "(no web context)"
-    content = (
-        f"QUERY: {query}\n\n"
-        f"NUMBERED SOURCES:\n{sources_block}\n\n"
-        f"WEB CONTEXT (background only — never cite inline):\n{web_block}\n\n"
-        f"{_GROUNDED_INSTRUCTION}"
-    )
+    if cite_web:
+        content = (
+            f"QUERY: {query}\n\n"
+            f"NUMBERED SOURCES:\n{sources_block}\n\n"
+            f"{_GROUNDED_INSTRUCTION_WEB}"
+        )
+    else:
+        web_block = "\n".join(web_lines) if web_lines else "(no web context)"
+        content = (
+            f"QUERY: {query}\n\n"
+            f"NUMBERED SOURCES:\n{sources_block}\n\n"
+            f"WEB CONTEXT (background only — never cite inline):\n{web_block}\n\n"
+            f"{_GROUNDED_INSTRUCTION}"
+        )
     return [{"role": "user", "content": content}]
 
 
@@ -79,7 +101,13 @@ def parse_grounded(prose: str, numbered: list[dict]) -> dict:
 
     retained = sorted(cited_ns & by_n.keys())
     citations = [
-        {"n": n, "work_id": by_n[n].get("work_id"), "doi": by_n[n].get("doi"), "title": by_n[n].get("title")}
+        {
+            "n": n,
+            "work_id": by_n[n].get("work_id"),
+            "doi": by_n[n].get("doi"),
+            "title": by_n[n].get("title"),
+            "url": by_n[n].get("url"),
+        }
         for n in retained
     ]
     return {"grounded": segments, "citations": citations}
