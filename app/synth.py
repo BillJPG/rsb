@@ -16,6 +16,8 @@ _JOE_FALLBACK_TQ = "Where else have you seen this same structure play out?"
 # B5 pass 1 (Task 4): grounded prose with [n] citations, streamed token-by-token.
 # Only OpenAlex candidates are numbered — [n] resolves to a retained OpenAlex work, so a web
 # candidate that got a number would let the model "cite" an un-vetted source as if it were grounded.
+# Exception: cite_web=True (Option C web focus mode) numbers web candidates — they are real
+# URL-backed sources, cited inline like any other.
 
 _GROUNDED_INSTRUCTION = (
     "Write a concise grounded answer in plain prose; cite ONLY the numbered sources inline as [n] "

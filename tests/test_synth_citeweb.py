@@ -2,7 +2,10 @@ from app import synth
 
 _CANDS = [
     {"work_id": "W1", "title": "Grounded work", "snippet": "abstract one", "url": "https://doi/1"},
-    {"work_id": None, "source": "web", "title": "Web page", "snippet": "web blurb", "url": "https://x.com"},
+    {
+        "work_id": None, "source": "web", "title": "Web page", "snippet": "web blurb",
+        "url": "https://x.com"
+    },
 ]
 
 
