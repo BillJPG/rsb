@@ -69,3 +69,6 @@ Live-verify PASSED all surfaces (rerank live in trace+SSE, sources-first orderin
 - [ ] **Fix-B prompt grows with fan-out breadth** — relevance gate now sees ~19 candidates on lanes B/C (one LLM call, longer prompt). Bounded; watch latency.
 - [ ] **Near-duplicate sub-queries can double-fetch** — decompose only drops the exact primary match; two sub-queries normalizing to the same cache key both hit network in parallel (idempotent, wasted work only).
 - [ ] **Router (when enabled) routes on the RAW pre-condense query** — a terse follow-up routes 'fast' even if it condenses complex; add a comment/fix when route_enabled graduates.
+- [ ] **Sync /research has no server-side timeout** — a full deep run on 27b can take minutes; client holds the request open. /research/stream is the real surface; doc /research as short/test-only or add an outer deadline.
+- [ ] **enrich gets uncapped `added` list** — only first fetch_k enriched-and-kept (no correctness/cost bug, just muddies "enrich only what we keep"). Cosmetic.
+- [ ] **lane='deep' rows render through standard AnswerCard on reload** until a Deep tab lands (shape-compatible, no 500). Deep renderer is a logged seam.
