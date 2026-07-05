@@ -21,6 +21,7 @@ def test_research_loops_until_reflect_sufficient():
     replies = iter([
         '{"sufficient": false, "new_queries": ["round two query"]}',
         '{"sufficient": true, "new_queries": []}',
+        "Report [1].",
     ])
 
     def fake_complete(m, **kw):

@@ -1,9 +1,18 @@
+import json
 import logging
+import uuid
+from datetime import datetime, timezone
 
-from . import llm, rerank, trace
+from . import llm, rerank, synth, trace, validator
 from .config import settings
 
 log = logging.getLogger("rsb.deep")
+
+_REPORT_INSTRUCTION = (
+    "Write a structured research REPORT in plain prose paragraphs (one aspect per paragraph); "
+    "cite the numbered sources inline as [n] immediately after each claim; every factual claim "
+    "needs a [n]; no analogies; no conclusions beyond the sources."
+)
 
 _REFLECT_PROMPT = (
     "You are one step in an iterative research loop.\n"
@@ -52,8 +61,50 @@ def _search_round(deps, queries: list[str], conn) -> list[dict]:
 
 def _synthesize_and_persist(conn, *, query, evidence, deps, provider, model,
                             thread_id, user_id, trace_id, rounds, emit):
-    """Task 3 fills this in. Loop-testable stub: report/citations empty, ids None."""
-    return {"thread_id": thread_id, "message_id": None, "report": [], "citations": []}
+    """Synthesize a cited report over `evidence` and persist thread+messages.
+
+    Synthesis failure RAISES (never a fabricated report) — the caller (endpoint) maps it to 502.
+    Persistence otherwise mirrors turn.run's assistant INSERT shape, with lane='deep'.
+    """
+    now = datetime.now(timezone.utc).isoformat()
+    top = evidence[:settings.deep_synth_k]  # positional cap; rerank-based cap is a seam
+    numbered = synth.number_candidates(top, cite_web=True)  # deep mode: every source citable
+    emit({"event": "sources", "sources": [
+        {"n": c.get("n"), "work_id": c.get("work_id"), "title": c.get("title"),
+         "url": c.get("url"), "source": c.get("source")} for c in numbered]})
+
+    emit({"event": "stage", "stage": "deep_synthesize", "label": "Writing the report"})
+    src_lines = [f"[{c['n']}] {c.get('title', '')} — {c.get('snippet', '')}" for c in numbered]
+    content = (f"QUESTION: {query}\n\nNUMBERED SOURCES:\n" + "\n".join(src_lines)
+               + f"\n\n{_REPORT_INSTRUCTION}")
+    with trace.span(conn, trace_id, "deep_synthesize", user_id=user_id,
+                    inp={"n_sources": len(numbered), "rounds": rounds}) as box:
+        prose = deps.complete([{"role": "user", "content": content}], temperature=0.3)
+        parsed = synth.parse_grounded(prose, numbered)
+        cleaned = validator.clean(parsed, conn=conn, user_id=user_id)
+        report, citations = cleaned["grounded"], cleaned["citations"]
+        box["output"] = {"n_segments": len(report), "n_citations": len(citations)}
+
+    if not thread_id:
+        thread_id = str(uuid.uuid4())
+        conn.execute(
+            "INSERT INTO thread(id,title,mode,provider,model,created_at,user_id) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (thread_id, query[:60], "john", provider, model, now, user_id))
+    conn.execute(
+        "INSERT INTO message(id,thread_id,role,content,created_at,user_id) VALUES(?,?,?,?,?,?)",
+        (str(uuid.uuid4()), thread_id, "user", query, now, user_id))
+    mid = str(uuid.uuid4())
+    conn.execute(
+        "INSERT INTO message(id,thread_id,role,content,grounded_json,ungrounded_json,"
+        "followups_json,mode,lane,trace_id,provider,model,created_at,user_id) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (mid, thread_id, "assistant", None,
+         json.dumps({"segments": report, "citations": citations}, default=str),
+         json.dumps([]), json.dumps([]), "john", "deep", trace_id, provider, model, now, user_id))
+    conn.commit()
+    emit({"event": "deep_done", "message_id": mid, "n_citations": len(citations)})
+    return {"thread_id": thread_id, "message_id": mid, "report": report, "citations": citations}
 
 
 def research(conn, *, query: str, deps, provider: str = "ollama", model: str = "",
