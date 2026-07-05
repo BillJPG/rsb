@@ -170,7 +170,9 @@ def research(conn, *, query: str, deps, provider: str = "ollama", model: str = "
     """Bounded deep-research loop: search -> read -> reflect -> iterate -> synthesize.
 
     Budgets (settings.deep_*) are HARD: the loop stops at deep_max_rounds / deep_max_sources no
-    matter what the reflect model says. Pure evidence + cited report — no extract/bridge/KG here.
+    matter what the reflect model says. Search/read/reflect loop stays pure evidence, no
+    extract/bridge/KG; the bridge attempt happens once, after synthesis (see
+    `_bridge_over_evidence`), never inside the loop.
     """
     _emit = emit or (lambda _e: None)
     trace_id = trace.new_trace_id()
