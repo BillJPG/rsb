@@ -55,3 +55,6 @@ Live-verify PASSED all surfaces (rerank live in trace+SSE, sources-first orderin
 - [ ] **No test** for turn-level rerank-exception degrade or `make_cross` failure path (verified by inspection + module-level test only).
 - [ ] **OpenAI shim is single-shot** (last user message, fresh thread) — fine for search-style calls; multi-turn clients silently lose context. Documented in docstring; revisit if the shim gets real consumers.
 - [ ] **Pre-existing latency debts** (Phase 3b): Lane-A first-token 4.86s > 3s budget; Lane-C bridge 68.8s > 35s, no hard watchdog.
+- [ ] **Regenerate uses pre-enrich snippets** — B5 candidate snapshot is taken before the fetch stage, so regenerate-in-other-mode re-synthesizes from thin API snippets (silently weaker than the original enriched answer). Consistent-degrade; snapshot post-enrich or document.
+- [ ] **Best-span 800-char cut can land mid-sentence** — trim at a word/sentence boundary instead.
+- [ ] **Robots politeness** — no Crawl-delay honoring; up to 5 parallel fetches may hit one host concurrently. Fine at fetch_k=5; revisit if volume grows.
