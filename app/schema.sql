@@ -106,6 +106,14 @@ CREATE TABLE IF NOT EXISTS openalex_cache (
   ts            TEXT NOT NULL
 );
 
+-- Phase 2: fetched-page cache (clean Trafilatura text), TTL-checked in app/fetch.py.
+CREATE TABLE IF NOT EXISTS page_cache (
+  url     TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL DEFAULT 'local',
+  text    TEXT NOT NULL,
+  ts      TEXT NOT NULL
+);
+
 -- v2 ops foundations ------------------------------------------------------
 
 -- B11: every LangGraph node persists one row per stage; trace_id groups a run.

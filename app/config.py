@@ -57,6 +57,13 @@ class Settings(BaseSettings):
     rerank_enabled: bool = True
     rerank_k: int = 6  # how many candidates survive rerank into synthesis
 
+    # Phase 2 content fetch — top fetch_k candidate URLs get full-text fetched + span-chunked
+    fetch_enabled: bool = True
+    fetch_k: int = 5
+    fetch_timeout: float = 5.0
+    page_cache_ttl_days: int = 7
+    fetch_user_agent: str = "RSB-research/0.1 (+research tool; contact via repo)"
+
     # B4 cache — cache entries older than this (days) are treated as misses and re-fetched
     cache_ttl_days: int = 7
 
