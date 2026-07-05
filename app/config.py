@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     retrieve_k: int = 8
     embed_model: str = "nomic-embed-text"
 
+    rerank_enabled: bool = True
+    rerank_k: int = 6  # how many candidates survive rerank into synthesis
+
     # B4 cache — cache entries older than this (days) are treated as misses and re-fetched
     cache_ttl_days: int = 7
 
