@@ -79,7 +79,7 @@ def fetch_page(url: str, conn=None) -> str | None:
     if cached is not None:
         return cached
     try:
-        if not _robots_allowed(url):
+        if settings.fixture_mode != "replay" and not _robots_allowed(url):
             log.info("fetch_page: robots disallow %s", url)
             return None
 
@@ -155,13 +155,16 @@ def enrich(query: str, cands: list[dict], *, embed, conn=None,
     if not targets:
         return out
 
+    # Deliberate: workers share the caller's single sqlite conn. CPython sqlite3 is serialized
+    # (per-connection mutex), page_cache upserts are idempotent by URL, and one shared conn avoids
+    # the multi-conn `database is locked` contention this codebase has been bitten by before.
     with ThreadPoolExecutor(max_workers=min(len(targets), 5)) as ex:
         texts = list(ex.map(lambda t: fetch_page(t[1], conn=conn), targets))
 
     per_cand: list[tuple[int, list[str]]] = []  # (candidate index, its spans)
     all_spans: list[str] = []
     for (i, _url), text in zip(targets, texts):
-        ss = spans(text)
+        ss = spans(text)[:40]  # ponytail: per-page span cap; tune if long-page selection suffers
         if ss:
             per_cand.append((i, ss))
             all_spans.extend(ss)

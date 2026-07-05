@@ -148,7 +148,9 @@ def run(
            "n": len(cands)})
 
     # ---- fetch (Phase 2): replace top candidates' snippets with best full-text span ------------
-    if settings.fetch_enabled and deps.enrich and cands:
+    # Lane A = plain lookup on a tight first-token budget (§8) — enrich only where the deeper
+    # lanes' answers benefit; mirrors the Fix-B lane gate.
+    if lane in ("B", "C") and settings.fetch_enabled and deps.enrich and cands:
         _emit({"event": "stage", "stage": "fetch", "label": "Reading sources"})
         with trace.span(conn, trace_id, "fetch", user_id=user_id, inp=effective_query) as box:
             try:

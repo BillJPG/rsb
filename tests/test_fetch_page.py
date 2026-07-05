@@ -53,3 +53,19 @@ def test_fetch_page_respects_robots(monkeypatch):
     monkeypatch.setattr(fetch.httpx, "get", fake_get)
     assert fetch.fetch_page("https://x.com/a", conn=None) is None
     assert called["n"] == 0
+
+
+def test_fetch_page_replay_skips_robots(monkeypatch):
+    from app.config import settings as _settings
+    monkeypatch.setattr(_settings, "fixture_mode", "replay")
+    robots_called = {"n": 0}
+
+    def spy_robots(url):
+        robots_called["n"] += 1
+        return False
+
+    monkeypatch.setattr(fetch, "_robots_allowed", spy_robots)
+    # replay with no fixture recorded -> FixtureMissing inside try -> degrades to None,
+    # but robots must never have been consulted
+    assert fetch.fetch_page("https://x.com/a", conn=None) is None
+    assert robots_called["n"] == 0
