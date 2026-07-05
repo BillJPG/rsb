@@ -25,3 +25,16 @@ def test_spans_merges_short_tail():
 def test_spans_empty():
     assert fetch.spans("") == []
     assert fetch.spans(None) == []
+
+
+def test_spans_tail_merge_never_exceeds_max_words():
+    out = fetch.spans("word " * 251, max_words=250, min_words=40)
+    assert all(len(s.split()) <= 250 for s in out)
+    assert len(out) == 2  # merge skipped: 250+1 would exceed the cap
+
+
+def test_spans_near_full_plus_short_tail_stays_split():
+    text = ("word " * 245) + "\n\n" + ("word " * 10)
+    out = fetch.spans(text, max_words=250, min_words=40)
+    assert all(len(s.split()) <= 250 for s in out)
+    assert len(out) == 2

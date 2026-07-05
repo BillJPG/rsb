@@ -119,7 +119,7 @@ def spans(text: str | None, max_words: int = 250,
         if not para:
             continue
         words = para.split()
-        while len(words) > max_words:  # giant paragraph: flush current,
+        while len(words) > max_words:  # giant paragraph: flush current span, then hard-split
             if cur:
                 out.append(" ".join(cur))
                 cur = []
@@ -132,6 +132,7 @@ def spans(text: str | None, max_words: int = 250,
     if cur:
         out.append(" ".join(cur))
     if len(out) >= 2 and len(out[-1].split()) < min_words:
-        tail = out.pop()
-        out[-1] = out[-1] + " " + tail
+        if len(out[-2].split()) + len(out[-1].split()) <= max_words:
+            tail = out.pop()
+            out[-1] = out[-1] + " " + tail
     return out
