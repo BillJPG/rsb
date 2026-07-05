@@ -72,3 +72,12 @@ Live-verify PASSED all surfaces (rerank live in trace+SSE, sources-first orderin
 - [ ] **Sync /research has no server-side timeout** — a full deep run on 27b can take minutes; client holds the request open. /research/stream is the real surface; doc /research as short/test-only or add an outer deadline.
 - [ ] **enrich gets uncapped `added` list** — only first fetch_k enriched-and-kept (no correctness/cost bug, just muddies "enrich only what we keep"). Cosmetic.
 - [ ] **lane='deep' rows render through standard AnswerCard on reload** until a Deep tab lands (shape-compatible, no 500). Deep renderer is a logged seam.
+
+## R1 eval harness (2026-07-05 — theory-validation tool BUILT, human rating is the external step)
+
+R1 3-arm blinded harness live-verified: real items generated across bridge/plain/retrieval arms (blinded, model pinned), scorecard machinery validated with SYNTHETIC 3-rater ratings (per-arm means + Krippendorff α [numerically verified vs canonical 0.849] + surprise-useful rate + α<0.6 flags all working). Deferred / honest boundaries:
+- [ ] **Real ≥3-rater human rating is external** — the harness emits reports/r1_rating_sheet.md; real conclusions require blinded human raters (same boundary as R3, which also awaits rating). No conclusion should cite the synthetic-validation numbers.
+- [ ] **Retrieval arm is content-separable even after deformat** (reads like a title list by design — the novelty floor). Residual deblinding channel; carry as a caveat in any R1 write-up.
+- [ ] **Interval Krippendorff α** — cross-check against the `krippendorff` PyPI package is a seam (formula verified against the canonical worked example = 0.849).
+- [ ] **Full 15-query generate is a long offline job** — bridge arm ~90s/query on 27b (extraction ×2 + route + reframe + bridge_pass); the 3-query smoke proves the harness.
+- [ ] **surprise_useful_rate feeds B9 graduation** — B8 push + B9 graduation still UNBUILT (they consume this rate); R1 is the tool that will justify/gate them once real ratings land.

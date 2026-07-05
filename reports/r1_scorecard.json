@@ -1,0 +1,35 @@
+{
+  "arms": {
+    "bridge": {
+      "surprise": 4.666666666666667,
+      "validity": 4.0,
+      "usefulness": 4.666666666666667,
+      "n": 3
+    },
+    "plain": {
+      "surprise": 2.6666666666666665,
+      "validity": 4.0,
+      "usefulness": 2.6666666666666665,
+      "n": 3
+    },
+    "retrieval": {
+      "surprise": 1.6666666666666667,
+      "validity": 3.0,
+      "usefulness": 1.6666666666666667,
+      "n": 3
+    }
+  },
+  "alpha": {
+    "surprise": 0.8194444444444444,
+    "validity": 1.0,
+    "usefulness": 0.8194444444444444
+  },
+  "flags": [],
+  "surprise_useful_rate": {
+    "bridge": 1.0,
+    "plain": 0.0,
+    "retrieval": 0.0
+  },
+  "n_rated": 9,
+  "invalid": []
+}
