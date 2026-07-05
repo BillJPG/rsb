@@ -90,3 +90,64 @@ def generate_items(queries, deps, conn, seed: int = 7) -> list[dict]:
                           "hidden_arm": arm})
     random.Random(seed).shuffle(items)
     return items
+
+
+_METRICS = ("surprise", "validity", "usefulness")
+
+
+def score(items, ratings, *, useful_threshold: float = 4.0,
+          surprise_threshold: float = 4.0) -> dict:
+    """Comparative scorecard across arms + Krippendorff alpha per metric + surprise-useful rate.
+
+    ratings: {item_id: {rater_id: {surprise, validity, usefulness}}}. Malformed per-rater ratings
+    (missing/non-numeric metric) are excluded and reported; unrated items don't count.
+    """
+    arm_of = {it["item_id"]: it["hidden_arm"] for it in items}
+    invalid: list[str] = []
+    # per-item mean per metric, and per-metric rater-unit lists for alpha
+    item_means: dict[str, dict[str, float]] = {}
+    alpha_units: dict[str, list[list[float]]] = {m: [] for m in _METRICS}
+    n_rated = 0
+
+    for it in items:
+        iid = it["item_id"]
+        raters = ratings.get(iid) or {}
+        per_metric_vals: dict[str, list[float]] = {m: [] for m in _METRICS}
+        counted = False
+        for rid, r in raters.items():
+            try:
+                vals = {m: float(r[m]) for m in _METRICS}
+            except (KeyError, TypeError, ValueError):
+                invalid.append(f"{iid}:{rid}")
+                continue
+            counted = True
+            for m in _METRICS:
+                per_metric_vals[m].append(vals[m])
+        if counted:
+            n_rated += 1
+            item_means[iid] = {m: sum(per_metric_vals[m]) / len(per_metric_vals[m])
+                               for m in _METRICS if per_metric_vals[m]}
+            for m in _METRICS:
+                if len(per_metric_vals[m]) >= 2:
+                    alpha_units[m].append(per_metric_vals[m])
+
+    if invalid:
+        log.warning("R1 score: %d malformed rating(s) excluded: %s", len(invalid), invalid)
+
+    arms: dict[str, dict] = {}
+    su_rate: dict[str, float] = {}
+    for arm in ("bridge", "plain", "retrieval"):
+        ids = [iid for iid, a in arm_of.items() if a == arm and iid in item_means]
+        if not ids:
+            continue
+        arms[arm] = {m: sum(item_means[i].get(m, 0.0) for i in ids) / len(ids) for m in _METRICS}
+        arms[arm]["n"] = len(ids)
+        su = sum(1 for i in ids
+                 if item_means[i].get("surprise", 0) >= surprise_threshold
+                 and item_means[i].get("usefulness", 0) >= useful_threshold)
+        su_rate[arm] = su / len(ids)
+
+    alpha = {m: krippendorff_alpha(alpha_units[m]) for m in _METRICS}
+    flags = [m for m in _METRICS if alpha[m] < 0.6]
+    return {"arms": arms, "alpha": alpha, "flags": flags, "surprise_useful_rate": su_rate,
+            "n_rated": n_rated, "invalid": invalid}
