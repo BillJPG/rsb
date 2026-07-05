@@ -73,6 +73,7 @@ def run(
     operator: str | None = None,
     goal: str | None = None,
     opt_in_analogy: bool = False,
+    focus_mode: str = "both",
     deps=None,
     emit=None,
 ) -> dict:
@@ -132,11 +133,19 @@ def run(
                          # B5 regenerate seam (Task 7): the full candidate set, so regenerate-in-
                          # other-mode can rebuild the grounded pass without a second retrieval call.
                          "candidates": cands}
+
+    # ---- Option C focus-mode filter: shape the candidate set to the requested lens -------------
+    if focus_mode == "web":
+        cands = [c for c in cands if c.get("source") == "web"]
+    elif focus_mode == "academic":
+        cands = [c for c in cands if c.get("work_id")]
+    cite_web = focus_mode == "web"
+
     ng = sum(1 for c in cands if c.get("work_id"))
     _emit({"event": "stage", "stage": "retrieved", "label": f"{len(cands)} sources · {ng} grounded",
            "n": len(cands)})
 
-    numbered = synth.number_candidates(cands)
+    numbered = synth.number_candidates(cands, cite_web=cite_web)
     _emit({"event": "sources", "sources": [
         {"n": c.get("n"), "work_id": c.get("work_id"), "title": c.get("title"),
          "url": c.get("url"), "domain": c.get("domain"), "source": c.get("source"),
@@ -146,7 +155,7 @@ def run(
     # ---- synthesize: PHASE A (grounded prose, streamed) ------------------------------------------
     who = "Joe Sharp" if mode == "joe" else "John Stonk"
     _emit({"event": "stage", "stage": "synthesize", "label": f"{who} is synthesizing"})
-    messages = synth.build_grounded_messages(effective_query, numbered)
+    messages = synth.build_grounded_messages(effective_query, numbered, cite_web=cite_web)
     usage: dict = {}
     with trace.span(conn, trace_id, "synthesize", user_id=user_id,
                     inp={"query": effective_query, "mode": mode}) as box:

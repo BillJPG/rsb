@@ -61,9 +61,11 @@ def run_turn(
     operator: str | None = None,
     goal: str | None = None,
     opt_in_analogy: bool = False,
+    focus_mode: str = "both",
 ) -> dict:
     """Non-streaming entrypoint: delegate to the single engine with no emit callback."""
     return turn.run(
         conn, query=query, mode=mode, provider=provider, model=model, thread_id=thread_id,
         deps=deps, user_id=user_id, operator=operator, goal=goal, opt_in_analogy=opt_in_analogy,
+        focus_mode=focus_mode,
     )

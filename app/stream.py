@@ -18,7 +18,7 @@ def _sse(event: dict) -> str:
 
 
 def stream_turn(conn, *, query, mode, provider, model, thread_id=None, deps=None, user_id="local",
-                operator=None, goal=None, opt_in_analogy=False):
+                operator=None, goal=None, opt_in_analogy=False, focus_mode="both"):
     deps = deps or default_deps(provider, model)
     q: queue.Queue = queue.Queue()
 
@@ -26,7 +26,7 @@ def stream_turn(conn, *, query, mode, provider, model, thread_id=None, deps=None
         try:
             turn.run(conn, query=query, mode=mode, provider=provider, model=model,
                      thread_id=thread_id, deps=deps, user_id=user_id, operator=operator,
-                     goal=goal, opt_in_analogy=opt_in_analogy, emit=q.put)
+                     goal=goal, opt_in_analogy=opt_in_analogy, focus_mode=focus_mode, emit=q.put)
         except Exception as e:  # noqa: BLE001 — surface as an SSE error event, never drop the stream
             q.put({"event": "error", "message": str(e)})
         finally:
