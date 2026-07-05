@@ -101,3 +101,37 @@ def fetch_page(url: str, conn=None) -> str | None:
     except Exception as e:  # noqa: BLE001 — a dead page degrades to None
         log.warning("fetch_page: %s failed: %s", url, e)
         return None
+
+
+def spans(text: str | None, max_words: int = 250,
+          min_words: int = 40) -> list[str]:
+    """Chunk clean text into self-contained spans.
+
+    Paragraph-accumulating: paragraphs merge until max_words; an oversize
+    paragraph hard-splits; a trailing span shorter than min_words merges
+    back into its predecessor.
+    """
+    if not text:
+        return []
+    out: list[str] = []
+    cur: list[str] = []  # words accumulated for the current span
+    for para in (p.strip() for p in text.split("\n\n")):
+        if not para:
+            continue
+        words = para.split()
+        while len(words) > max_words:  # giant paragraph: flush current,
+            if cur:
+                out.append(" ".join(cur))
+                cur = []
+            out.append(" ".join(words[:max_words]))
+            words = words[max_words:]
+        if len(cur) + len(words) > max_words:
+            out.append(" ".join(cur))
+            cur = []
+        cur.extend(words)
+    if cur:
+        out.append(" ".join(cur))
+    if len(out) >= 2 and len(out[-1].split()) < min_words:
+        tail = out.pop()
+        out[-1] = out[-1] + " " + tail
+    return out
