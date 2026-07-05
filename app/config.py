@@ -74,6 +74,11 @@ class Settings(BaseSettings):
     # first-token budget)
     decompose_enabled: bool = True
 
+    # Phase 4 deep-research loop — HARD budgets; the loop can never exceed these
+    deep_max_rounds: int = 3
+    deep_max_sources: int = 24
+    deep_synth_k: int = 10
+
     # B4 cache — cache entries older than this (days) are treated as misses and re-fetched
     cache_ttl_days: int = 7
 
