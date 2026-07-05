@@ -83,6 +83,17 @@ class Settings(BaseSettings):
     # sentence (advisory only)
     verify_enabled: bool = True
 
+    # B9 graduation thresholds (spec placeholders — tuned from the feedback
+    # flywheel)
+    grad_min_nodes: int = 30
+    grad_min_schema_tags: int = 5
+    grad_min_surprise_useful: float = 0.5
+    # B8 push caps — engine is DARK by default (auto-push on insertion is an
+    # F6/opt-in seam)
+    push_session_cap: int = 3
+    push_cooldown_days: int = 30
+    push_enabled: bool = False
+
     # B4 cache — cache entries older than this (days) are treated as misses and re-fetched
     cache_ttl_days: int = 7
 

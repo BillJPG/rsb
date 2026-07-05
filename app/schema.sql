@@ -149,6 +149,18 @@ CREATE TABLE IF NOT EXISTS bridge_feedback (
 );
 CREATE INDEX IF NOT EXISTS idx_feedback_pair ON bridge_feedback(pair_hash);
 
+-- B8 push dedup/cooldown ledger: a (pair_hash, user) is pushed at most once per
+-- cooldown window, never again after dismissal.
+CREATE TABLE IF NOT EXISTS bridge_surfaced (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL DEFAULT 'local',
+  pair_hash   TEXT NOT NULL,
+  surfaced_at TEXT NOT NULL,
+  dismissed   INTEGER NOT NULL DEFAULT 0,
+  session_id  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_surfaced_pair ON bridge_surfaced(pair_hash, user_id);
+
 -- B12: record/replay store for external retrieval calls (RSB_FIXTURE_MODE).
 CREATE TABLE IF NOT EXISTS fixture (
   key           TEXT PRIMARY KEY,   -- '<service>:<sha1(request_json)>'
