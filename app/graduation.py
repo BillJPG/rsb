@@ -30,7 +30,7 @@ def graduated(conn, user_id: str = "local", *, r2_path=None) -> dict:
     nodes, tags = row["n"], row["k"]
     coverage_ok = nodes >= settings.grad_min_nodes and tags >= settings.grad_min_schema_tags
 
-    rows = feedback.rates(conn, group_by=("surfaced_in",))  # pooled over surfaces
+    rows = feedback.rates(conn, group_by=("surfaced_in",), user_id=user_id)  # pooled over surfaces
     total = sum((r.get("n") or 0) for r in rows)
     su_rate = (
         sum((r.get("surprise_useful_rate") or 0.0) * (r.get("n") or 0) for r in rows) / total

@@ -60,3 +60,24 @@ def test_missing_r2_degrades_to_not_passed():
     out = graduation.graduated(c, r2_path="/no/such/file.json")
     c.close()
     assert out["r2"]["passed"] is False and out["graduated"] is False
+
+
+def test_feedback_leg_is_user_scoped(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "grad_min_nodes", 1)
+    monkeypatch.setattr(settings, "grad_min_schema_tags", 1)
+    c = db.connect(":memory:")
+    db.init_db(c)
+    # alice: 1 node + a surprising+useful bridge; bob: 1 node, no good feedback
+    c.execute("INSERT INTO kg_node(id,user_id,label,kind,domain,schema_tag,created_at) "
+              "VALUES('na','alice','n','topic','e','cascade','t')")
+    c.execute("INSERT INTO kg_node(id,user_id,label,kind,domain,schema_tag,created_at) "
+              "VALUES('nb','bob','n','topic','e','cascade','t')")
+    c.commit()
+    feedback.add(c, pair_hash="p", surfaced_in="push", user_id="alice",
+                 surprising=True, useful=True)
+    r2 = tmp_path / "r2.json"; r2.write_text('{"passed": true}')
+    alice = graduation.graduated(c, "alice", r2_path=str(r2))
+    bob = graduation.graduated(c, "bob", r2_path=str(r2))
+    c.close()
+    assert alice["feedback"]["surprise_useful_rate"] == 1.0 and alice["graduated"] is True
+    assert bob["feedback"]["surprise_useful_rate"] == 0.0 and bob["graduated"] is False

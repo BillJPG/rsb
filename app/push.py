@@ -65,7 +65,11 @@ def dedup(conn, cands, user_id: str, *, cooldown_days=None) -> list[dict]:
 
 def push_on_insertion(conn, new_node, user_id: str = "local", *, session_pushed: int = 0,
                       session_id=None, r2_path=None) -> dict:
-    """B8 engine: gated by B9 + session cap; surface ONE bridge, queue the rest (no-spam)."""
+    """B8 engine: gated by B9 + session cap; surface ONE bridge, queue the rest (no-spam).
+
+    new_node must be {"id", "schema_tag", "domain", "skeleton": <parsed list>} — NOT a raw
+    DB row (skeleton_json string won't match).
+    """
     if not graduation.graduated(conn, user_id, r2_path=r2_path)["graduated"]:
         return {"surfaced": None, "queued": [], "gated": "not_graduated"}
     if session_pushed >= settings.push_session_cap:

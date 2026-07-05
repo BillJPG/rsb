@@ -45,7 +45,7 @@ def add(
     return fid
 
 
-def rates(conn, group_by=("surfaced_in", "mode")) -> list[dict]:
+def rates(conn, group_by=("surfaced_in", "mode"), *, user_id: str | None = None) -> list[dict]:
     cols = [c for c in group_by if c in _ALLOWED_GROUPS]  # allowlist, never interpolate input
     dropped = [c for c in group_by if c not in _ALLOWED_GROUPS]
     if dropped:
@@ -53,12 +53,15 @@ def rates(conn, group_by=("surfaced_in", "mode")) -> list[dict]:
     if not cols:
         cols = ["surfaced_in"]
     sel = ",".join(cols)
+    where = " WHERE user_id = ?" if user_id is not None else ""
+    params = (user_id,) if user_id is not None else ()
     rows = conn.execute(
         f"SELECT {sel}, COUNT(*) AS n, "
         "AVG(COALESCE(surprising,0)) AS surprising_rate, "
         "AVG(COALESCE(useful,0)) AS useful_rate, "
         "AVG(CASE WHEN surprising=1 AND useful=1 THEN 1.0 ELSE 0.0 END) AS surprise_useful_rate, "
         "AVG(dismissed) AS dismiss_rate "
-        f"FROM bridge_feedback GROUP BY {sel}"
+        f"FROM bridge_feedback{where} GROUP BY {sel}",
+        params,
     ).fetchall()
     return [dict(r) for r in rows]
