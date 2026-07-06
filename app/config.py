@@ -141,14 +141,20 @@ PROVIDERS: dict[str, dict] = {
     "openrouter": {
         "base_url": "https://openrouter.ai/api/v1",
         "key": settings.openrouter_api_key,
+        # FREE-first (OpenRouter ':free' variants — $0, rate-limited). Verified live on the public
+        # /models endpoint 2026-07-06. Free slugs rotate; refresh from https://openrouter.ai/api/v1/models
+        # (filter pricing.prompt=="0"). ANY OpenRouter slug also works via the `model` field on /chat.
         "models": [
-            "openai/gpt-4o",
-            "openai/gpt-4o-mini",
+            "meta-llama/llama-3.3-70b-instruct:free",
+            "nousresearch/hermes-3-llama-3.1-405b:free",
+            "openai/gpt-oss-120b:free",
+            "qwen/qwen3-next-80b-a3b-instruct:free",
+            "google/gemma-4-31b-it:free",
+            "nvidia/nemotron-3-super-120b-a12b:free",
+            "openrouter/free",
+            # paid (top quality — pick when free-tier limits bite)
             "anthropic/claude-3.5-sonnet",
-            "google/gemini-2.0-flash-001",
-            "meta-llama/llama-3.3-70b-instruct",
-            "deepseek/deepseek-r1",
-            "qwen/qwen-2.5-72b-instruct",
+            "openai/gpt-4o-mini",
         ],
     },
 }

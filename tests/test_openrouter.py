@@ -16,7 +16,8 @@ def test_openrouter_listed_in_providers_endpoint():
     client = TestClient(main.app)
     body = client.get("/providers").json()
     orouter = next(p for p in body["providers"] if p["id"] == "openrouter")
-    assert "meta-llama/llama-3.3-70b-instruct" in orouter["models"]
+    # at least one FREE model is offered (the user's requirement)
+    assert any(m.endswith(":free") or m == "openrouter/free" for m in orouter["models"])
     # has_key reflects whether the key is set (False with an empty key)
     assert orouter["has_key"] is bool(settings.openrouter_api_key)
 
