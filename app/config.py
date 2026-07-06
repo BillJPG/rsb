@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     openai_api_key: str = ""
     google_api_key: str = ""
+    openrouter_api_key: str = ""
     ollama_base_url: str = "http://localhost:11434/v1"
 
     # academic spine
@@ -133,5 +134,21 @@ PROVIDERS: dict[str, dict] = {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
         "key": settings.google_api_key,
         "models": ["gemini-2.5-pro", "gemini-2.5-flash"],
+    },
+    # OpenRouter — OpenAI-compatible aggregator (one key, ~300 models). Uses the generic cloud path
+    # in llm.chat (Bearer auth). `models` is a curated starter list for the picker; ANY OpenRouter
+    # model slug also works by passing it as `model` on /chat (ChatIn.model is a free string).
+    "openrouter": {
+        "base_url": "https://openrouter.ai/api/v1",
+        "key": settings.openrouter_api_key,
+        "models": [
+            "openai/gpt-4o",
+            "openai/gpt-4o-mini",
+            "anthropic/claude-3.5-sonnet",
+            "google/gemini-2.0-flash-001",
+            "meta-llama/llama-3.3-70b-instruct",
+            "deepseek/deepseek-r1",
+            "qwen/qwen-2.5-72b-instruct",
+        ],
     },
 }
