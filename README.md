@@ -1,24 +1,31 @@
-# RSB (placeholder name) — M0 demo
+# RSB — Research Sandbox
 
-Discovery-oriented research chat with a live knowledge graph. Chat is the primary surface; the graph
-is a companion panel that grows as the conversation proceeds. Two answer modes; every answer visibly
-separates **grounded** facts (backed by an OpenAlex `work_id`) from **ungrounded** cross-domain
-analogies. Spec: `../RSB_M0_demo_claude_code_brief.md`.
+An answer engine built to **measure** something rather than to ship: how much genuinely creative
+output a reasoning model produces when it is pushed to link ideas across domains.
 
-> Standalone — recycles proven pieces of Bigbrain (LLM chokepoint, SQLite, OpenAlex client,
-> citations) but is not wired to it. `rsb` is a placeholder name.
+Every answer is split in two and labelled. Claims backed by a resolvable OpenAlex `work_id` are
+marked **grounded**; cross-domain analogies are marked **ungrounded**, and never carry a citation
+marker — not even a numerically valid one. **That split is enforced in the synthesis code, not
+requested in a prompt**, because a prompt-level rule would not be reliably measurable and the
+ungrounded half is the part under study. A live knowledge graph grows beside the conversation as
+sources accumulate.
 
-## Backend flow (LangGraph)
+Screenshots of a real end-to-end run: [`docs/p4-smoke/`](docs/p4-smoke/).
 
-```
-query → gate (tag+log only) → retrieve (OpenAlex + Tavily, one blended set)
-      → synthesize (two modes; grounded/ungrounded split) → kg_write → render
-```
+> **Status: research prototype.** It runs end-to-end against local Ollama models and a real OpenAlex
+> key. The evaluation harnesses (R1–R3) live in `scripts/` and `reports/`; `OPEN_QUESTIONS.md`
+> tracks what is deliberately unfinished.
+
+## Answer modes
 
 - **John Stonk (Oracle)** delivers the assembled cross-domain frame.
 - **Joe Sharp (Sparring Partner, default)** ends on a trailing question and does not resolve the
   analogy for you. The grounded/ungrounded split holds in BOTH modes — enforced in `synth.py`, not
   left to the prompt.
+
+The current request path is the two-phase pull engine described under
+[v2 pull engine (Phase 3b)](#v2-pull-engine-phase-3b) below; the grounded answer is streamed before
+the slow extraction and bridge search ever run.
 
 ## Run
 
