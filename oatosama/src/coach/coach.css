@@ -1,0 +1,98 @@
+/* Oato-sensei coach layer: dim + pixel spotlight frames + JRPG dialog box.
+   Tokens from src/styles.css. Hard borders, no radius, no blur, steps() motion only. */
+.coach-root { position: fixed; inset: 0; z-index: 1000; pointer-events: none; font-family: var(--px-font); color: var(--px-paper); }
+.coach-dim { position: fixed; inset: 0; display: block; }
+.coach-dim-fill { fill: rgba(13, 11, 20, 0.66); }
+
+/* spotlight frame: 4px amber border, ink outline, blinking corner ticks */
+.coach-frame {
+  position: fixed;
+  border: 4px solid var(--px-amb2);
+  box-shadow: 0 0 0 3px var(--px-ink0), inset 0 0 0 2px var(--px-ink0), 4px 4px 0 3px rgba(13, 11, 20, 0.6);
+  animation: coach-frame 0.9s steps(2) infinite;
+}
+.course-ai .coach-frame { border-color: var(--px-tea3); }
+.coach-frame::before, .coach-frame::after { /* little pointer notch on top */
+  content: ''; position: absolute; left: 50%; width: 12px; height: 8px; margin-left: -6px; top: -16px;
+  background: var(--px-amb2); clip-path: polygon(0 0, 100% 0, 50% 100%);
+  animation: coach-nudge 0.9s steps(2) infinite;
+}
+.course-ai .coach-frame::before { background: var(--px-tea3); }
+.coach-frame::after { display: none; }
+@keyframes coach-frame { 50% { border-color: var(--px-amb1); } }
+@keyframes coach-nudge { 50% { transform: translateY(-4px); } }
+
+/* the dialog box */
+.coach {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  width: min(720px, calc(100vw - 24px));
+  display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start;
+  padding: 14px 16px 12px;
+  overflow-y: auto;
+  pointer-events: auto;
+  background: var(--px-sla0); color: var(--px-paper);
+  border: 4px solid var(--px-ink0);
+  box-shadow: inset 0 0 0 2px var(--px-sla1), inset 0 0 0 4px var(--px-bone), inset 0 0 0 6px var(--px-ink0), 6px 6px 0 var(--px-ink0);
+  animation: coach-in 0.14s steps(2);
+}
+.coach:focus { outline: none; }
+.coach:focus-visible { outline: 3px solid var(--px-amb2); outline-offset: 3px; }
+.coach--top { top: 12px; }
+.coach--bottom { bottom: 12px; }
+.coach--center { top: 50%; transform: translate(-50%, -50%); max-height: calc(100vh - 24px); }
+@keyframes coach-in { from { opacity: 0; } to { opacity: 1; } }
+
+.coach-portrait {
+  display: grid; place-items: center; padding: 6px;
+  background: var(--px-oat2);
+  border: 3px solid var(--px-ink0);
+  box-shadow: inset 2px 2px 0 var(--px-bone), inset -2px -2px 0 var(--px-oat1), 3px 3px 0 var(--px-ink0);
+}
+.coach-portrait .px-sprite { animation: coach-bob 1.2s steps(2) infinite; }
+@keyframes coach-bob { 50% { transform: translateY(-3px); } }
+.coach-mini { display: none; }
+.coach-body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.coach-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.coach-name { font-size: 14px; color: var(--px-amb2); text-shadow: 2px 2px 0 var(--px-ink0); }
+.course-ai .coach-name { color: var(--px-tea3); }
+.coach-progress { font-size: 12px; color: var(--px-fog); }
+.coach-title { margin: 0; font-family: var(--px-font-num); font-size: 14px; line-height: 1.4; color: var(--px-bone); text-shadow: 2px 2px 0 var(--px-ink0); }
+.coach-text { font-size: 16px; line-height: 1.55; }
+.coach-text p { margin: 0 0 6px; }
+.coach-text p:last-child { margin-bottom: 0; }
+.coach-text b { color: var(--px-amb2); font-weight: normal; }
+.course-ai .coach-text b { color: var(--px-tea3); }
+.coach-text ul { margin: 4px 0; padding-left: 18px; list-style: square; }
+.coach-text li { margin: 2px 0; }
+.coach-text .coach-wait { color: var(--px-fog); font-size: 14px; }
+.coach-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 4px; }
+.coach-actions .coach-skip { margin-left: auto; }
+.coach kbd {
+  display: inline-block; font: 13px/1 var(--px-font); padding: 2px 4px 1px; margin-left: 6px;
+  color: inherit; background: rgba(13, 11, 20, 0.25); border: 2px solid rgba(13, 11, 20, 0.6); vertical-align: middle;
+}
+
+/* "?" replay button used on AI Class / Knowledge Map */
+.coach-help {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  font: 14px/1 var(--px-font-num); color: var(--px-ink0); cursor: pointer;
+  background: var(--px-amb1); border: 3px solid var(--px-ink0);
+  box-shadow: inset 2px 2px 0 var(--px-amb2), inset -2px -2px 0 var(--px-amb0), 2px 2px 0 var(--px-ink0);
+}
+.coach-help:hover { background: var(--px-amb2); }
+.coach-help:focus-visible { outline: 3px solid var(--px-bone); outline-offset: 2px; }
+
+@media (max-width: 600px) {
+  .coach { grid-template-columns: 1fr; gap: 8px; padding: 10px 12px 10px; }
+  .coach-portrait { display: none; }
+  .coach-mini { display: inline-flex; margin-right: 6px; vertical-align: middle; }
+  .coach-text { font-size: 15px; line-height: 1.5; }
+  .coach-title { font-size: 12px; }
+  .coach-actions .px-btn { min-height: 36px; }
+  .coach--top { top: 8px; }
+  .coach--bottom { bottom: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coach, .coach-frame, .coach-frame::before, .coach-portrait .px-sprite { animation: none !important; }
+}

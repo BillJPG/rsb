@@ -18,6 +18,8 @@ interface Props {
   /** 'hand' = compact face for the battle hand; 'full' = the whole card (reward pick). */
   size?: 'hand' | 'full'
   style?: CSSProperties
+  /** data-tutorial name, so the coach can spotlight this card. */
+  tutorialId?: string
 }
 
 /** Stable small seed per card id, so each card's portrait scene differs a little. */
@@ -33,7 +35,7 @@ function seedOf(id: string): number {
  * technique it is to cast it, and you must know what fits the enemy to pick it. Tags appear only after
  * they lit against an enemy.
  */
-export default function CardView({ card, hotkey, disabled, selected, highlight, badge, onClick, revealedTags = [], size = 'hand', style }: Props) {
+export default function CardView({ card, hotkey, disabled, selected, highlight, badge, onClick, revealedTags = [], size = 'hand', style, tutorialId }: Props) {
   const gloss = maskAnswer(card, card.meaning)
   const lit = card.tags.filter((t) => revealedTags.includes(t))
   const state = disabled ? 'disabled' : selected ? 'selected' : highlight ? 'lit' : 'normal'
@@ -46,6 +48,7 @@ export default function CardView({ card, hotkey, disabled, selected, highlight, 
       aria-pressed={selected}
       aria-label={`${KIND_LABEL[card.kind]} spell, cost ${card.cost}, power ${card.power}: ${gloss}`}
       style={style}
+      data-tutorial={tutorialId}
     >
       <PixelCard cost={card.cost} title={gloss} kind={card.kind} power={card.power} course={card.course} state={state} seed={seedOf(card.id)}>
         {(lit.length > 0 || hotkey !== undefined) && (

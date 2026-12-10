@@ -43,6 +43,8 @@ import CardView from './CardView'
 import Scene from './Scene'
 import { useSpeech } from './speech'
 import { WORLDS } from './worlds'
+import { refundFizzle, startTutorial, TUTORIAL_XP, tutorialContent, tutorialSteps, type TutorialStep } from './tutorial'
+import TutorialCoach from './TutorialCoach'
 import './game.css'
 
 const THEME = WORLDS
@@ -87,6 +89,17 @@ interface Floater {
   lines: string[]
 }
 
+/** Where the learner is in the scripted tutorial fight (null = a normal run). */
+interface TutState {
+  step: number
+  /** The last cast of this step fizzled (energy was refunded). */
+  fizzled: boolean
+  /** The "skip the tutorial?" confirm is open. */
+  confirmSkip: boolean
+  /** XP granted at the end (0 on a replay). */
+  xp: number
+}
+
 interface RunEnd {
   xp: number
   newNodes: number
@@ -112,7 +125,13 @@ function Game({ course }: { course: CourseId }) {
   const focusParam = useMemo(() => (search.get('focus') ?? '').split(',').map((s) => s.trim()).filter(Boolean), [search])
   const jlptLevel = useStore((s) => s.jlptLevel)
   const setJlptLevel = useStore((s) => s.setJlptLevel)
-  const content = useMemo(() => buildContent(course, decks[course], jlptLevel), [course, jlptLevel])
+  const baseContent = useMemo(() => buildContent(course, decks[course], jlptLevel), [course, jlptLevel])
+  const tutorialDone = useStore((s) => s.tutorialDone[course])
+  const [tut, setTut] = useState<TutState | null>(null)
+  const tutContent = useMemo(() => tutorialContent(course), [course])
+  const steps = useMemo(() => tutorialSteps(course), [course])
+  const tStep: TutorialStep | null = tut ? steps[tut.step] : null
+  const content = tut ? tutContent : baseContent
   const theme = THEME[course]
 
   const [game, setGame] = useState<GameState | null>(null)
@@ -133,6 +152,8 @@ function Game({ course }: { course: CourseId }) {
   const floaterId = useRef(0)
   const endedSeed = useRef<number | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const tutSeq = useRef(0)
+  const wrapped = useRef(false) // tutorial end bookkeeping done
   const speech = useSpeech(course === 'ja' ? 'ja-JP' : 'en-US')
   const tall = useTallViewport()
 
@@ -143,16 +164,80 @@ function Game({ course }: { course: CourseId }) {
     setBusy(false)
     setHint(false)
     const weak = useStore.getState().weakCardIds(course, 8)
-    const g = startRun(content, { seed: (Date.now() ^ (Math.random() * 1e9)) | 0, focus: focusParam, weak })
+    const g = startRun(baseContent, { seed: (Date.now() ^ (Math.random() * 1e9)) | 0, focus: focusParam, weak })
     lastSeq.current = g.seq
     endedSeed.current = null
+    setTut(null)
     setRunEnd(null)
     setFloaters([])
     setLesson(null)
     setSelected(null)
     setPaused(false)
     setGame(g)
-  }, [content, course, focusParam])
+  }, [baseContent, course, focusParam])
+
+  // ------------------------------------------------------------ tutorial control
+  const beginTutorial = useCallback(() => {
+    if (endTurnTimer.current !== null) window.clearTimeout(endTurnTimer.current)
+    endTurnTimer.current = null
+    setBusy(false)
+    setHint(false)
+    const { state } = startTutorial(course)
+    lastSeq.current = state.seq
+    tutSeq.current = state.seq
+    endedSeed.current = null
+    setRunEnd(null)
+    setFloaters([])
+    setLesson(null)
+    setSelected(null)
+    setPaused(false)
+    wrapped.current = false
+    setTut({ step: 0, fizzled: false, confirmSkip: false, xp: 0 })
+    setGame(state)
+  }, [course])
+  const advanceTut = useCallback(() => setTut((t) => (t ? { ...t, step: Math.min(t.step + 1, steps.length - 1), fizzled: false } : t)), [steps.length])
+  const askSkip = useCallback((open: boolean) => setTut((t) => (t ? { ...t, confirmSkip: open } : t)), [])
+  const skipTutorial = useCallback(() => {
+    if (endTurnTimer.current !== null) window.clearTimeout(endTurnTimer.current)
+    endTurnTimer.current = null
+    useStore.getState().setTutorialDone(course, true)
+    setBusy(false)
+    setHint(false)
+    setSelected(null)
+    setTut(null)
+    setGame(null)
+  }, [course])
+
+  // advance action steps on what actually happened in the fight
+  useEffect(() => {
+    if (!tut || !game) return
+    const fresh = game.log.filter((e) => e.seq > tutSeq.current)
+    tutSeq.current = game.seq
+    const st = steps[tut.step]
+    if (st.kind === 'play' && fresh.some((e) => e.type === 'cast' && e.cardId === st.cardId)) advanceTut()
+    else if (st.kind === 'end-turn' && fresh.some((e) => e.type === 'enemy')) advanceTut()
+  }, [game, tut, steps, advanceTut])
+  useEffect(() => {
+    if (tStep?.kind === 'hint' && hint) advanceTut()
+  }, [tStep, hint, advanceTut])
+  // finishing: mark the course's tutorial done; small XP the first time only (no stats / runs / nodes recorded)
+  useEffect(() => {
+    if (tStep?.kind !== 'wrap' || wrapped.current) return
+    wrapped.current = true
+    const st = useStore.getState()
+    const first = !st.tutorialDone[course]
+    if (first) st.addXp(TUTORIAL_XP)
+    st.setTutorialDone(course, true)
+    if (first) setTut((t) => (t ? { ...t, xp: TUTORIAL_XP } : t))
+  }, [tStep, course])
+
+  /** Tutorial gating: only the step's action is allowed. */
+  const tutAllowsCard = useCallback((cardId: string) => !tStep || (tStep.kind === 'play' && tStep.cardId === cardId && !tut?.confirmSkip), [tStep, tut])
+  const tutAllowsEnd = !tStep || (tStep.kind === 'end-turn' && !tut?.confirmSkip)
+  const tutAllowsHint = !tStep || ((tStep.kind === 'hint' || tStep.kind === 'play') && !tut?.confirmSkip)
+  const toggleHint = useCallback(() => {
+    if (tutAllowsHint) setHint((h) => !h)
+  }, [tutAllowsHint])
 
   // ------------------------------------------------------------ feedback from engine events
   useEffect(() => {
@@ -225,6 +310,8 @@ function Game({ course }: { course: CourseId }) {
   const openCast = useCallback(
     (uid: string) => {
       if (!game || busy || paused || !canPlay(content, game, uid)) return
+      const h = game.hand.find((x) => x.uid === uid)
+      if (!h || !tutAllowsCard(h.cardId)) return
       speech.stop()
       setSelected(uid)
       setInput('')
@@ -232,7 +319,7 @@ function Game({ course }: { course: CourseId }) {
       setCastStart(performance.now())
       window.setTimeout(() => inputRef.current?.focus(), 0)
     },
-    [game, busy, paused, content, speech],
+    [game, busy, paused, content, speech, tutAllowsCard],
   )
   const cancelCast = useCallback(() => {
     speech.stop()
@@ -249,12 +336,20 @@ function Game({ course }: { course: CourseId }) {
       const ms = performance.now() - castStart
       const next = playCard(content, game, selected, text, ms)
       const last = next.log[next.log.length - 1]
-      useStore.getState().recordCast(inst.cardId, last?.type !== 'fizzle')
       setSelected(null)
       setInput('')
+      if (tut) {
+        // practice: casts are not recorded in learning stats, and a fizzle refunds its energy
+        if (last?.type === 'fizzle') {
+          setTut((t) => (t ? { ...t, fizzled: true } : t))
+          setGame(refundFizzle(game, next))
+        } else setGame(next)
+        return
+      }
+      useStore.getState().recordCast(inst.cardId, last?.type !== 'fizzle')
       setGame(next)
     },
-    [game, selected, castStart, content, speech],
+    [game, selected, castStart, content, speech, tut],
   )
 
   const listen = useCallback(() => {
@@ -277,7 +372,7 @@ function Game({ course }: { course: CourseId }) {
   }, [game, selected, content, speech, submitCast])
 
   const doEndTurn = useCallback(() => {
-    if (!game || game.phase !== 'fight' || busy || paused) return
+    if (!game || game.phase !== 'fight' || busy || paused || !tutAllowsEnd) return
     cancelCast()
     setBusy(true)
     const seed = game.seed
@@ -288,34 +383,51 @@ function Game({ course }: { course: CourseId }) {
       setBusy(false)
       setHint(false)
     }, reducedMotion() ? 0 : 520)
-  }, [game, busy, paused, content, cancelCast])
+  }, [game, busy, paused, content, cancelCast, tutAllowsEnd])
   useEffect(() => () => {
     if (endTurnTimer.current !== null) window.clearTimeout(endTurnTimer.current)
   }, [])
 
   const pickReward = useCallback(
     (cardId: string | null) => {
+      if (tut) {
+        // the practice fight ends at the reward pick: nothing is added to a deck
+        if (tStep?.kind === 'reward' && !tut.confirmSkip) advanceTut()
+        return
+      }
       setGame((g) => (g ? chooseReward(content, g, cardId) : g))
       setFloaters([]) // last fight's numbers must not climb over the next enemy
       setHint(false)
     },
-    [content],
+    [content, tut, tStep, advanceTut],
   )
 
   // ------------------------------------------------------------ keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement
+      const onControl = e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement
       if (e.key === 'Escape') {
         if (selected) cancelCast()
-        else if (game && game.phase === 'fight' && !busy) setPaused((p) => !p)
+        else if (tut) {
+          if (tStep?.kind !== 'wrap') askSkip(!tut.confirmSkip)
+        } else if (game && game.phase === 'fight' && !busy) setPaused((p) => !p)
         e.preventDefault()
         return
       }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return
       if (!game) {
-        if (e.key === 'Enter') start()
+        if (e.key === 'Enter' && !onControl) (tutorialDone ? start() : beginTutorial())
         return
+      }
+      if (tut) {
+        if (tut.confirmSkip || tStep?.kind === 'wrap') return
+        // info steps: Enter / Space = Next (a focused button handles its own click)
+        if (tStep?.kind === 'info' && (e.key === 'Enter' || e.key === ' ') && !onControl) {
+          e.preventDefault()
+          advanceTut()
+          return
+        }
       }
       if (runEnd) {
         if (e.key === 'Enter') start()
@@ -326,7 +438,7 @@ function Game({ course }: { course: CourseId }) {
         const n = Number(e.key)
         if (n >= 1 && n <= game.hand.length) openCast(game.hand[n - 1].uid)
         else if (e.key === 'e' || e.key === 'E') doEndTurn()
-        else if (e.key === 'h' || e.key === 'H') setHint((h) => !h)
+        else if (e.key === 'h' || e.key === 'H') toggleHint()
       } else if (game.phase === 'reward') {
         const n = Number(e.key)
         if (n >= 1 && n <= game.rewards.length) pickReward(game.rewards[n - 1].cardId)
@@ -335,21 +447,36 @@ function Game({ course }: { course: CourseId }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [game, selected, paused, busy, runEnd, start, openCast, cancelCast, doEndTurn, pickReward])
+  }, [game, selected, paused, busy, runEnd, start, openCast, cancelCast, doEndTurn, pickReward, tut, tStep, askSkip, tutorialDone, beginTutorial, advanceTut, toggleHint])
 
   // pause on tab blur
   useEffect(() => {
-    const onBlur = () => game?.phase === 'fight' && !selected && setPaused(true)
+    const onBlur = () => !tut && game?.phase === 'fight' && !selected && setPaused(true)
     window.addEventListener('blur', onBlur)
     return () => window.removeEventListener('blur', onBlur)
-  }, [game, selected])
+  }, [game, selected, tut])
 
   // ------------------------------------------------------------ render
   if (!game) {
     return (
       <div className={`game theme-${course} course-${course} game-ready`}>
         <Scene course={course} variant="menu" />
-        <ReadyScreen course={course} sample={content.sample} speech={speech.supported} level={jlptLevel} setLevel={setJlptLevel} focus={focusParam} onStart={start} cardCount={content.cards.length} />
+        <ReadyScreen
+          course={course}
+          sample={content.sample}
+          speech={speech.supported}
+          level={jlptLevel}
+          setLevel={setJlptLevel}
+          focus={focusParam}
+          onStart={start}
+          cardCount={content.cards.length}
+          tutorialDone={tutorialDone}
+          onTutorial={beginTutorial}
+          onSkipTutorial={() => {
+            useStore.getState().setTutorialDone(course, true)
+            start()
+          }}
+        />
       </div>
     )
   }
@@ -376,6 +503,11 @@ function Game({ course }: { course: CourseId }) {
       {/* ---------------- HUD: title banner, floor path, turn, pause */}
       <header className="hud">
         <div className={`hud-title px-banner${course === 'ai' ? ' px-banner--teal' : ''}`}>{theme.title}</div>
+        {tut ? (
+          <div className="route tut-route">
+            <span className="px-badge px-badge--dark">Practice fight</span>
+          </div>
+        ) : (
         <ol className="route" aria-label={`Floor ${game.floor}, fight ${game.stage + 1} of ${STAGES.length}`}>
           {STAGES.map((st, i) => (
             <li
@@ -387,13 +519,20 @@ function Game({ course }: { course: CourseId }) {
             </li>
           ))}
         </ol>
+        )}
         <div className="hud-right">
           <span className="hud-turn">
             TURN <b className="px-num">{game.turn}</b>
           </span>
-          <button type="button" className="px-btn px-btn--ghost px-btn--sm" onClick={() => setPaused(true)} aria-label="Pause">
-            Pause <kbd>Esc</kbd>
-          </button>
+          {tut ? (
+            <button type="button" className="px-btn px-btn--ghost px-btn--sm" onClick={() => askSkip(true)}>
+              Skip tutorial <kbd>Esc</kbd>
+            </button>
+          ) : (
+            <button type="button" className="px-btn px-btn--ghost px-btn--sm" onClick={() => setPaused(true)} aria-label="Pause">
+              Pause <kbd>Esc</kbd>
+            </button>
+          )}
         </div>
       </header>
 
@@ -406,7 +545,7 @@ function Game({ course }: { course: CourseId }) {
             <span className="ground" aria-hidden />
             <Floaters list={floaters.filter((f) => f.kind === 'player-hit' || f.kind === 'guard')} />
           </div>
-          <div className="plate plate-player">
+          <div className="plate plate-player" data-tutorial="hp-player">
             <div className="plate-name">
               <PixelSprite sprite={heartIcon} scale={2} />
               <span>You</span>
@@ -422,7 +561,7 @@ function Game({ course }: { course: CourseId }) {
 
         <div className={`fighter enemy${enemyDef.boss ? ' boss' : ''}${shake === 'enemy' ? ' shake' : ''}${busy ? ' lunge' : ''}`}>
           <div className="fighter-top">
-            <div className={`intent intent-${intent.kind}`} title="What the enemy will do when you end your turn">
+            <div className={`intent intent-${intent.kind}`} title="What the enemy will do when you end your turn" data-tutorial="intent">
               <div className="intent-top">
                 <PixelSprite sprite={INTENT_SPRITE[intent.kind]} scale={3} />
                 <span className="intent-val px-num">
@@ -458,7 +597,7 @@ function Game({ course }: { course: CourseId }) {
             <span className="ground" aria-hidden />
             <Floaters list={floaters.filter((f) => f.kind === 'enemy-hit' || f.kind === 'block' || f.kind === 'fizzle')} />
           </div>
-          <div className="plate plate-enemy">
+          <div className="plate plate-enemy" data-tutorial="hp-enemy">
             <div className="plate-name">
               <span className={`enemy-name px-banner${course === 'ai' ? ' px-banner--teal' : ''}`}>{enemyDef.name}</span>
               {enemyDef.boss && <span className="px-badge px-badge--red boss-tag">BOSS</span>}
@@ -501,6 +640,7 @@ function Game({ course }: { course: CourseId }) {
         className={`lesson${lesson ? ` lesson-${lesson.type}` : ''}${lessonOpen ? ' open' : ''}`}
         aria-live="polite"
         hidden={!!selectedCard}
+        data-tutorial="lesson"
         role="button"
         tabIndex={0}
         title={lessonOpen ? 'Tap to fold' : 'Tap for the full ruling'}
@@ -535,6 +675,7 @@ function Game({ course }: { course: CourseId }) {
       {selectedCard && (
         <form
           className="castbar"
+          data-tutorial="castbar"
           onSubmit={(e) => {
             e.preventDefault()
             submitCast(input)
@@ -587,7 +728,7 @@ function Game({ course }: { course: CourseId }) {
       {/* ---------------- player tray */}
       <footer className="tray">
         <div className="tray-left">
-          <div className="energy" aria-label={`Energy ${game.player.energy} of ${game.player.maxEnergy}`}>
+          <div className="energy" data-tutorial="energy" aria-label={`Energy ${game.player.energy} of ${game.player.maxEnergy}`}>
             {Array.from({ length: game.player.maxEnergy }, (_, i) => (
               <PixelSprite key={i} sprite={orbIcon} scale={3} className={`orb${i < game.player.energy ? ' full' : ''}`} />
             ))}
@@ -611,8 +752,9 @@ function Game({ course }: { course: CourseId }) {
                 card={c}
                 hotkey={i + 1}
                 selected={selected === h.uid}
-                disabled={c.cost > game.player.energy || busy}
-                highlight={hint && demandCard(h.uid)}
+                disabled={c.cost > game.player.energy || busy || !tutAllowsCard(c.id)}
+                highlight={(hint && demandCard(h.uid)) || (tStep?.kind === 'play' && tStep.cardId === c.id && !tut?.confirmSkip)}
+                tutorialId={`card-${c.id}`}
                 revealedTags={game.enemy.revealed}
                 onClick={() => (selected === h.uid ? cancelCast() : openCast(h.uid))}
                 style={{ '--fan-y': `${Math.round(d * d * 6)}px`, zIndex: 10 - Math.round(d) } as CSSProperties}
@@ -626,22 +768,31 @@ function Game({ course }: { course: CourseId }) {
             type="button"
             className={`px-btn px-btn--lg px-btn--red end-turn${game.player.energy === 0 || !game.hand.some((h) => canPlay(content, game, h.uid)) ? ' pulse' : ''}`}
             onClick={doEndTurn}
-            disabled={busy || game.phase !== 'fight'}
+            disabled={busy || game.phase !== 'fight' || !tutAllowsEnd}
+            data-tutorial="end-turn"
           >
             End turn <kbd>E</kbd>
           </button>
-          <button type="button" className={`px-btn px-btn--sm ${hint ? 'px-btn--teal on' : 'px-btn--ghost'}`} onClick={() => setHint((h) => !h)} aria-pressed={hint}>
+          <button
+            type="button"
+            className={`px-btn px-btn--sm ${hint ? 'px-btn--teal on' : 'px-btn--ghost'}`}
+            onClick={toggleHint}
+            aria-pressed={hint}
+            disabled={!tutAllowsHint}
+            data-tutorial="hint-btn"
+          >
             Hint <kbd>H</kbd>
           </button>
         </div>
       </footer>
 
       {/* ---------------- reward */}
-      {game.phase === 'reward' && nextEnemy && (
+      {game.phase === 'reward' && nextEnemy && tStep?.kind !== 'wrap' && (
         <div className="overlay">
           <div className="px-panel panel reward">
             <h2 className="px-title">Victory!</h2>
             <p className="reward-sub">Choose a spell to add to your deck</p>
+            {!tut && (
             <div className="reward-next px-inset">
               <PixelSprite sprite={getEnemySprite(nextEnemy.id, course)} scale={2} />
               <span>
@@ -652,7 +803,8 @@ function Game({ course }: { course: CourseId }) {
                 </span>
               </span>
             </div>
-            <div className="reward-cards">
+            )}
+            <div className="reward-cards" data-tutorial="reward-cards">
               {game.rewards.map((r, i) => (
                 <CardView
                   key={r.cardId}
@@ -660,6 +812,7 @@ function Game({ course }: { course: CourseId }) {
                   card={cardOf(content, r.cardId)}
                   hotkey={i + 1}
                   badge={r.why === 'focus' ? 'Echo' : r.why === 'counter' ? 'Counter' : undefined}
+                  tutorialId="reward-card"
                   onClick={() => pickReward(r.cardId)}
                 />
               ))}
@@ -694,6 +847,8 @@ function Game({ course }: { course: CourseId }) {
       )}
 
       {/* ---------------- result */}
+      {tut && tStep && game && <TutorialCoach course={course} game={game} content={content} tut={tut} step={tStep} index={tut.step} total={steps.length - 1} selectedCardId={selectedCard?.id ?? null} onNext={advanceTut} onAskSkip={askSkip} onSkip={skipTutorial} onReplay={beginTutorial} onStartRun={start} />}
+
       {runEnd && <ResultScreen game={game} course={course} end={runEnd} cardName={(id) => cardOf(content, id)} onAgain={start} />}
     </div>
   )
@@ -771,8 +926,12 @@ function ReadyScreen(props: {
   focus: string[]
   cardCount: number
   onStart: () => void
+  tutorialDone: boolean
+  onTutorial: () => void
+  onSkipTutorial: () => void
 }) {
-  const { course, sample, speech, level, setLevel, focus, onStart, cardCount } = props
+  const { course, sample, speech, level, setLevel, focus, onStart, cardCount, tutorialDone, onTutorial, onSkipTutorial } = props
+  const teal = course === 'ai' ? ' px-btn--teal' : ''
   const t = THEME[course]
   return (
     <div className="ready">
@@ -826,9 +985,25 @@ function ReadyScreen(props: {
           </div>
         )}
         {focus.length > 0 && <p className="muted small">Oato-sensei slipped {focus.length} spell(s) into your starting deck.</p>}
-        <button type="button" className={`px-btn px-btn--lg start-btn${course === 'ai' ? ' px-btn--teal' : ''}`} onClick={onStart} autoFocus>
-          Start run <kbd>Enter</kbd>
-        </button>
+        {tutorialDone ? (
+          <div className="ready-actions">
+            <button type="button" className={`px-btn px-btn--lg start-btn${teal}`} onClick={onStart} autoFocus>
+              Start run <kbd>Enter</kbd>
+            </button>
+            <button type="button" className="px-btn px-btn--ghost" onClick={onTutorial}>
+              How to play
+            </button>
+          </div>
+        ) : (
+          <div className="ready-actions">
+            <button type="button" className={`px-btn px-btn--lg start-btn${teal}`} onClick={onTutorial} autoFocus>
+              Tutorial (2 min) <kbd>Enter</kbd>
+            </button>
+            <button type="button" className="px-btn px-btn--ghost" onClick={onSkipTutorial}>
+              Skip to run
+            </button>
+          </div>
+        )}
         <p className="ready-foot">
           {speech ? 'Voice casting available (allow the microphone).' : 'Voice not supported in this browser — typing only.'} Keys: 1–5 card · Enter cast · E end turn · Esc pause.
         </p>

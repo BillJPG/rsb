@@ -49,6 +49,16 @@ In most quiz games, knowledge only gates progress. Here it is the combat maths:
   - *Kotodama Night Market* (JA): 67 cards (46 N3 and 21 N2), with 12 yokai and 2 bosses.
   - *Gradient Depths* (AI): 50 cards, with 12 monsters and the boss The Black Box.
 
+### Tutorial (first visit to `/play/ja` or `/play/ai`)
+
+- **Learn in the scene:** a real practice fight with Oato-sensei coaching in a dialog box. Each step spotlights one thing (HP bars, intent, a card, the cast bar, energy, End turn, Hint, rewards) and waits for that one action; other actions are locked, and **Skip tutorial** (or Esc) is always there.
+- **Fixed and deterministic:** `src/game/tutorial.ts` builds the fight from real deck cards with a fixed hand and no shuffle. JA: Paper Training Dummy 練習かかし (weak to obligation): べきだ, a 場合は guard, End turn, then 値段 + のに for the sentence combo, then べきだ again. AI: Toy Dataset Slime (weak to regularization): dropout, an early-stopping guard (×2 block), End turn, Hint (H), then weight decay.
+- **Gentle rules:** only the first cast shows the full answer; later casts get the first sound. A wrong cast fizzles as usual, but the energy is refunded so you can retry.
+- **Records:** +20 XP the first time only. Tutorial casts are not written to card stats, runs or the Knowledge Map. `tutorialDone` per course is stored (store version 1; the migration marks a course done if you already played a run in it). After that the Play screen shows **How to play** to replay it.
+- **Coach tips:** AI Class and the Knowledge Map show 3 short tips on the first visit; the **?** button replays them.
+
+![Tutorial](docs/screens/tutorial-ja.png)
+
 ### AI Class (`/tutor/ja`, `/tutor/ai`)
 
 - **Personalised prompt:** the system prompt is built from your course, JLPT level, weak cards (with their rule text) and recent runs.
@@ -86,7 +96,7 @@ Other scripts:
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Runs vitest: engine, matcher, prompt builder and graph model. |
+| `npm test` | Runs vitest: engine, tutorial script, matcher, prompt builder and graph model. |
 | `npm run typecheck` | Runs `tsc -b`. |
 | `npm run build` | Type-checks, then builds with Vite into `dist/`. |
 | `npm start` | Production server: serves `dist/` and `/api/*` with Express. |

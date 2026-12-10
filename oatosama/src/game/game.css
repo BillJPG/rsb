@@ -64,6 +64,8 @@
 .rules-mini li { display: flex; align-items: center; gap: 10px; }
 .level-pick { display: flex; gap: 10px; align-items: center; }
 .start-btn { align-self: center; margin: 6px 0; }
+.ready-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; }
+.tut-route { justify-content: center; }
 .ready-foot { margin: 0; font-size: 14px; line-height: 1.5; color: var(--px-paper); }
 
 /* ---------------------------------------------------------------- HUD */

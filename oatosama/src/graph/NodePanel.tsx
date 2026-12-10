@@ -257,7 +257,7 @@ export default function NodePanel({ node, edges, onSelect, onClose }: Props) {
 
       {node.kind === 'mindmap' && <MindMapOutline root={node} onSelect={onSelect} />}
 
-      <div className="kg-ai">
+      <div className="kg-ai" data-tutorial="kg-ai">
         <button className="kg-primary" onClick={generate} disabled={aiBusy}>
           {aiBusy ? (
             <>

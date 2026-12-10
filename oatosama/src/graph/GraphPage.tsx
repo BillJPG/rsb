@@ -7,7 +7,14 @@ import { PAL } from '../art/palette'
 import NodePanel from './NodePanel'
 import { demoSeeds } from './demoMap'
 import { COURSE_LABEL, KIND_LABEL, buildEdges, degrees, neighbours, uniqueTitle } from './graphModel'
+import CoachTips, { type Tip } from '../coach/CoachTips'
 import './graph.css'
+
+const GRAPH_TIPS: Tip[] = [
+  { targets: ['kg-demo'], title: 'Your Knowledge Map', text: 'Spells you land twice in a Play run appear here by themselves. To look around now, press **Load demo map**.' },
+  { targets: ['kg-canvas'], title: 'Open a node', text: 'Click a node to open it. Write notes in markdown and link ideas with **[[double brackets]]**: a link to a missing note creates it.' },
+  { targets: ['kg-ai', 'kg-canvas'], title: 'Grow it with AI', text: 'In an open node, **✨ Generate with AI** turns the topic into a mind map linked to it.' },
+]
 
 interface GNode {
   id: string
@@ -339,6 +346,7 @@ export default function GraphPage() {
           <button onClick={() => create('note')}>+ Note</button>
           <button onClick={() => create('video')}>+ Video</button>
           <button onClick={() => create('mindmap')}>+ Mind map</button>
+          <CoachTips tipKey="graph" tips={GRAPH_TIPS} label="Knowledge Map" />
         </div>
         <div className="kg-group kg-seg" role="group" aria-label="Course filter">
           {(['all', 'ja', 'ai'] as const).map((c) => (
@@ -416,7 +424,7 @@ export default function GraphPage() {
 
       <div className={`kg-main ${selNode ? 'with-panel' : ''}`}>
         <div className="kg-stage">
-          <div className="kg-canvas" ref={wrapRef}>
+          <div className="kg-canvas" ref={wrapRef} data-tutorial="kg-canvas">
             {all.length > 0 && (
               <ForceGraph2D<GNode, GLink>
                 ref={fgRef}
@@ -470,7 +478,9 @@ export default function GraphPage() {
                   <button className="kg-primary" onClick={() => create('note')}>
                     Add your first note
                   </button>
-                  <button onClick={loadDemo}>Load demo map</button>
+                  <button onClick={loadDemo} data-tutorial="kg-demo">
+                    Load demo map
+                  </button>
                 </div>
               </div>
             )}
@@ -490,7 +500,7 @@ export default function GraphPage() {
                 <i className="kg-ring kg-ring--ai" /> ai
               </span>
               <span>┄ wikilink</span>
-              <button className="kg-linkbtn" onClick={loadDemo} title="Adds any missing demo nodes">
+              <button className="kg-linkbtn" onClick={loadDemo} title="Adds any missing demo nodes" data-tutorial="kg-demo">
                 Load demo map
               </button>
               <button className="kg-linkbtn" onClick={() => fgRef.current?.zoomToFit(500, 60)}>

@@ -9,12 +9,19 @@ import AvatarStage, { useAnamSession } from './AvatarStage'
 import RapidFire, { type RapidResult } from './RapidFire'
 import { TUTOR_NAME, buildSystemPrompt, focusCards } from './prompt'
 import { listen, speak, stopSpeaking, sttSupported, ttsSupported, type Listener } from './speech'
+import CoachTips, { type Tip } from '../coach/CoachTips'
 import './tutor.css'
 
 interface Line extends ChatMessage {
   hidden?: boolean // sent to the LLM but not shown (stage directions)
   offline?: boolean
 }
+
+const TUTOR_TIPS: Tip[] = [
+  { targets: ['tutor-start'], title: 'Call your tutor', text: 'Press **Start class** to call Oato-sensei. The lesson is built from the spells you missed in Play.' },
+  { targets: ['tutor-composer'], title: 'Talk or type', text: 'Press the mic and speak, or type here. In Japanese class, try answering in Japanese!' },
+  { targets: ['tutor-rapid'], title: 'Rapid Fire', text: 'Once class has started, **Rapid Fire** is a 60-second quiz on your weak cards. I give feedback on each miss.' },
+]
 
 const HISTORY = 30 // last N lines sent to the API (server caps at 40 incl. system)
 /** Longest line the learner can send (the server caps a whole conversation at 24k characters). */
@@ -271,6 +278,7 @@ function Tutor({ course }: { course: CourseId }) {
     <div className="tutor">
       <header className="tutor-top">
         <h2>AI Class</h2>
+        <CoachTips tipKey="tutor" tips={TUTOR_TIPS} course={course} label="AI Class" />
         <div className="seg">
           <Link to="/tutor/ja" className={course === 'ja' ? 'on' : ''}>日本語</Link>
           <Link to="/tutor/ai" className={course === 'ai' ? 'on' : ''}>Foundations of AI</Link>
@@ -292,7 +300,7 @@ function Tutor({ course }: { course: CourseId }) {
           <AvatarStage speaking={speaking} listening={listening} inCall={inCall} muted={muted} anam={anam} course={course} />
           <div className="call-controls">
             {!inCall ? (
-              <button className="start" onClick={startClass}><PixelSprite sprite={playIcon} scale={2} className="tico" /> Start class</button>
+              <button className="start" onClick={startClass} data-tutorial="tutor-start"><PixelSprite sprite={playIcon} scale={2} className="tico" /> Start class</button>
             ) : (
               <button className="end" onClick={endClass}><PixelSprite sprite={stopIcon} scale={2} className="tico" /> End class</button>
             )}
@@ -305,6 +313,7 @@ function Tutor({ course }: { course: CourseId }) {
                 setRapid(true)
               }}
               disabled={!inCall || rapid}
+              data-tutorial="tutor-rapid"
               title={inCall ? 'A 60-second quiz round' : 'Start the class first'}
             >
               <PixelSprite sprite={boltIcon} scale={2} className="tico" /> Rapid Fire
@@ -382,6 +391,7 @@ function Tutor({ course }: { course: CourseId }) {
           {error && <div className="error">{error}</div>}
           <form
             className="composer"
+            data-tutorial="tutor-composer"
             onSubmit={(e) => {
               e.preventDefault()
               const t = input.trim()

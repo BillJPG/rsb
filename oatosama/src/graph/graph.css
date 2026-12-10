@@ -151,7 +151,8 @@
 @media (max-width: 860px) {
   .kg { height: auto; }
   .kg-main.with-panel { grid-template-columns: 1fr; }
-  .kg-canvas { height: 60vh; }
+  .kg-canvas, .kg-stage > .kg-canvas { flex: none; height: 60vh; min-height: 400px; }
+  .kg-empty { justify-content: flex-start; overflow-y: auto; padding: 16px; }
   .kg-search { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
