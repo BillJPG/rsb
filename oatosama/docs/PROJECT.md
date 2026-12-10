@@ -311,7 +311,7 @@ Run with `npm run eval` (or `npx tsx scripts/eval.ts`). The same cases also run 
 
 ### 5.2 Other automated tests
 
-- `npx vitest run`: 19 test files, 178 tests, all passing (game engine and balance, answer matcher, prompt builder, knowledge base retrieval, agent loop, tools, offline planner, API validation, evaluation regressions, the 17 eval cases, speech clean-up).
+- `npx vitest run`: 21 test files, 193 tests, all passing (game engine and balance, answer matcher, prompt builder, knowledge base retrieval, agent loop, tools, offline planner, API validation, evaluation regressions, the 17 eval cases, speech clean-up, sound settings and the audio synth's no-op / scheduling behaviour).
 - Balance simulation: `npx tsx scripts/sim.ts` (300 seeded runs per course and level). Play informed by the domain rules wins 86–88%, random play 6–25% (see README).
 
 ### 5.3 Live evaluation
@@ -375,6 +375,7 @@ This calls OpenRouter with the same payload as `/api/chat` (each request is firs
 - **The tutor acts in the game.** Oato-sensei can seed up to 5 of your weak cards into the starting deck of your next run (focus deck), start a Rapid Fire quiz, and write notes into your Knowledge Map. The tutor, game and notes form one loop.
 - **Method:** the design follows the principles of HKUDS Game-Anything (MIT), especially "knowledge must decide outcomes" and "every rule cites a source".
 - **Art:** original pixel-art characters (yokai-style spirits for Japanese, ML-failure monsters for AI, the oat-bun mascot Oato-sensei). They are drawn as code sprites in `src/art/sprites/`.
+- **Sound:** chiptune sound effects and two original looping battle tracks ("Lantern Night Market" for Japanese, "Gradient Depths" for AI), synthesized at runtime with the Web Audio API (`src/audio/`). A ×2 weakness hit sounds bigger than a normal or resisted one, so the audio also teaches the rule.
 
 ## 8. Limitations and future work
 
@@ -401,6 +402,7 @@ This calls OpenRouter with the same payload as `/api/chat` (each request is firs
 - **Design method.** HKUDS Game-Anything (MIT licence): principles "knowledge must decide outcomes" and "every rule cites a source".
 - **Fonts.** DotGothic16 and Press Start 2P, via Google Fonts, under the SIL Open Font License.
 - **Art.** Sprites are original code-drawn pixel art (`src/art/sprites/`). `design/art/sprite-prompts.md` holds prompts for optional image-generated sprite sheets; as of this writing no image-generated sprites are in the app. If any are added, record the tool and date as that file describes and acknowledge them.
+- **Sound.** All sound effects and music are original, composed and synthesized in code with the Web Audio API (`src/audio/`). No audio files or third-party sound assets are used.
 - **Libraries.** React, react-router, zustand, react-markdown, react-force-graph-2d, Vite, Express, Vitest.
 - **Japanese references.** Makino & Tsutsui, *A Dictionary of Basic Japanese Grammar* (1986) and *A Dictionary of Intermediate Japanese Grammar* (1995), The Japan Times; 新完全マスター文法 / 語彙 N3, N2 (スリーエーネットワーク); 文化審議会答申「敬語の指針」(文化庁, 2007).
 - **AI references.** Russell & Norvig, *Artificial Intelligence: A Modern Approach*, 4th ed.; Goodfellow, Bengio & Courville, *Deep Learning* (2016); Bishop, *Pattern Recognition and Machine Learning* (2006); Sutton & Barto, *Reinforcement Learning: An Introduction*, 2nd ed. (2018); and the original papers each card cites (full list in [knowledge-base.md](knowledge-base.md), Section 2). Also relevant to the tutor's design: Lewis et al. (2020) on retrieval-augmented generation, and Yao et al. (2023) ReAct and Schick et al. (2023) Toolformer on tool use.

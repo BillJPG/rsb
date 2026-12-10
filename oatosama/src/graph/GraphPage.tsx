@@ -8,6 +8,7 @@ import NodePanel from './NodePanel'
 import { demoSeeds } from './demoMap'
 import { COURSE_LABEL, KIND_LABEL, buildEdges, degrees, neighbours, uniqueTitle } from './graphModel'
 import CoachTips, { type Tip } from '../coach/CoachTips'
+import { sfx } from '../audio'
 import './graph.css'
 
 const GRAPH_TIPS: Tip[] = [
@@ -271,16 +272,22 @@ export default function GraphPage() {
       body: '',
       links: selected && kind !== 'mindmap' ? [selected] : [],
     })
+    sfx('node')
     if (!kinds[kind]) setKinds((k) => ({ ...k, [kind]: true }))
     select(id)
   }
 
   const loadDemo = () => {
+    let added = 0
     for (const s of demoSeeds()) {
       const prev = useStore.getState().nodes[s.id]
       // keep user edits on re-load; only fill in missing demo nodes
-      if (!prev) upsertNode(s)
+      if (!prev) {
+        upsertNode(s)
+        added++
+      }
     }
+    if (added) sfx('node')
     setCourse('all')
     setKinds({ card: true, note: true, video: true, mindmap: true })
     fitOnStop.current = true

@@ -6,6 +6,7 @@ import { acceptedAnswers } from '../game/engine'
 import { useStore } from '../store/useStore'
 import { poolCards, weakCards } from './prompt'
 import { listen, sttSupported, type Listener } from './speech'
+import { sfx, useDuck } from '../audio'
 
 export const ROUND_SECONDS = 60
 const ROUND_SIZE = 5
@@ -58,6 +59,7 @@ export default function RapidFire({ course, level, sttLang, cards: chosen, onDon
   const reported = useRef(false)
   const listener = useRef<Listener | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  useDuck('rapid-mic', listening)
 
   useEffect(() => {
     if (done) return
@@ -69,6 +71,7 @@ export default function RapidFire({ course, level, sttLang, cards: chosen, onDon
     if (done && !reported.current) {
       reported.current = true
       listener.current?.stop()
+      sfx('rfEnd', { delay: 0.25 })
       onDone(results)
     }
   }, [done, results, onDone])
@@ -84,6 +87,7 @@ export default function RapidFire({ course, level, sttLang, cards: chosen, onDon
     const correct = !skipped && matches(answer, acceptedAnswers(card)) // same rule as the arena
     const st = useStore.getState()
     st.recordCast(card.id, correct)
+    sfx(correct ? 'rfCorrect' : 'rfWrong', { streak })
     if (correct) {
       const s = streak + 1
       setStreak(s)
@@ -180,6 +184,7 @@ export default function RapidFire({ course, level, sttLang, cards: chosen, onDon
       </div>
       <form
         className="rapid-input"
+        data-sfx="off"
         onSubmit={(e) => {
           e.preventDefault()
           if (input.trim()) submit(input)

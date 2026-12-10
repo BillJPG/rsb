@@ -10,13 +10,34 @@ const uid = () => Math.random().toString(36).slice(2, 10)
 /** First-visit coach tips that have been seen (or dismissed), by page. */
 export type TipKey = 'tutor' | 'graph'
 
-/** Persisted store version. v1 added tutorialDone + tipsSeen. */
-export const STORE_VERSION = 1
+/** Sound settings (see src/audio). Volumes are 0..1. */
+export interface SoundSettings {
+  muted: boolean
+  sfxVolume: number
+  musicVolume: number
+}
+/** SFX on at a moderate level, music on but low. */
+export const DEFAULT_SOUND: SoundSettings = { muted: false, sfxVolume: 0.6, musicVolume: 0.3 }
+
+const vol = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d)
+/** A valid SoundSettings from anything (a partial / corrupted persisted copy). */
+export function sanitizeSound(v: unknown): SoundSettings {
+  const o = (v && typeof v === 'object' ? v : {}) as Partial<Record<keyof SoundSettings, unknown>>
+  return {
+    muted: typeof o.muted === 'boolean' ? o.muted : DEFAULT_SOUND.muted,
+    sfxVolume: vol(o.sfxVolume, DEFAULT_SOUND.sfxVolume),
+    musicVolume: vol(o.musicVolume, DEFAULT_SOUND.musicVolume),
+  }
+}
+
+/** Persisted store version. v1 added tutorialDone + tipsSeen; v2 added sound settings. */
+export const STORE_VERSION = 2
 
 /**
  * Upgrade a persisted state from an older version without touching the learner's data.
  * v0 -> v1: adds `tutorialDone` (true for a course the learner has already played a run in, so returning
  * players are not nagged) and `tipsSeen` (all false).
+ * v1 -> v2: adds `sound` (defaults; a partial copy is completed).
  */
 export function migrateState(persisted: unknown, version: number): Record<string, unknown> {
   const s: Record<string, unknown> = persisted && typeof persisted === 'object' ? { ...(persisted as Record<string, unknown>) } : {}
@@ -29,6 +50,7 @@ export function migrateState(persisted: unknown, version: number): Record<string
     }
     s.tipsSeen = { tutor: false, graph: false, ...((s.tipsSeen as object) ?? {}) }
   }
+  if (version < 2) s.sound = sanitizeSound(s.sound)
   return s
 }
 
@@ -45,7 +67,11 @@ interface State {
   tutorialDone: Record<CourseId, boolean>
   /** First-visit coach tips already shown on AI Class / Knowledge Map. */
   tipsSeen: Record<TipKey, boolean>
+  /** Mute + SFX / music volume. */
+  sound: SoundSettings
 
+  setSound: (patch: Partial<SoundSettings>) => void
+  toggleMute: () => void
   setTutorialDone: (course: CourseId, done: boolean) => void
   setTipSeen: (key: TipKey, seen: boolean) => void
   setPlayerName: (n: string) => void
@@ -77,7 +103,10 @@ export const useStore = create<State>()(
       nodes: {},
       tutorialDone: { ja: false, ai: false },
       tipsSeen: { tutor: false, graph: false },
+      sound: { ...DEFAULT_SOUND },
 
+      setSound: (patch) => set((s) => ({ sound: sanitizeSound({ ...s.sound, ...patch }) })),
+      toggleMute: () => set((s) => ({ sound: { ...s.sound, muted: !s.sound.muted } })),
       setTutorialDone: (course, done) => set((s) => (s.tutorialDone[course] === done ? s : { tutorialDone: { ...s.tutorialDone, [course]: done } })),
       setTipSeen: (key, seen) => set((s) => (s.tipsSeen[key] === seen ? s : { tipsSeen: { ...s.tipsSeen, [key]: seen } })),
       setPlayerName: (playerName) => set({ playerName }),
@@ -179,6 +208,7 @@ export const useStore = create<State>()(
           ...p,
           tutorialDone: { ...current.tutorialDone, ...(p.tutorialDone ?? {}) },
           tipsSeen: { ...current.tipsSeen, ...(p.tipsSeen ?? {}) },
+          sound: sanitizeSound({ ...current.sound, ...(p.sound ?? {}) }),
         }
       },
     },

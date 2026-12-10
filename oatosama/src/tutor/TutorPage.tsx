@@ -19,6 +19,7 @@ import type { LabeledHit, TraceStep } from '../agent/types'
 import { SourceChips, TraceView } from './AgentMeta'
 import { listen, speak, stopSpeaking, sttSupported, ttsSupported, type Listener } from './speech'
 import CoachTips, { type Tip } from '../coach/CoachTips'
+import { sfx, useDuck } from '../audio'
 import './tutor.css'
 
 interface Line extends ChatMessage {
@@ -77,6 +78,9 @@ function Tutor({ course }: { course: CourseId }) {
   const [error, setError] = useState<string | null>(null)
   const [speaking, setSpeaking] = useState(false)
   const [listening, setListening] = useState(false)
+  // keep any music under the tutor's voice and the learner's mic
+  useDuck('tutor-tts', speaking)
+  useDuck('tutor-mic', listening)
   const [muted, setMuted] = useState(false)
   const [sttLang, setSttLang] = useState(course === 'ja' ? 'ja-JP' : 'en-US')
   const [rapid, setRapid] = useState(false)
@@ -120,6 +124,7 @@ function Tutor({ course }: { course: CourseId }) {
 
   const say = useCallback((text: string) => {
     clearTimeout(fakeTalk.current)
+    sfx('blip') // a new message from Oato-sensei
     if (!mutedRef.current && ttsSupported()) {
       speak(text, () => setSpeaking(true), () => setSpeaking(false))
       // Some browsers never fire onstart without voices — animate anyway.

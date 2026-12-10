@@ -47,6 +47,7 @@ import { useSpeech } from './speech'
 import { WORLDS } from './worlds'
 import { refundFizzle, startTutorial, TUTORIAL_XP, tutorialContent, tutorialSteps, type TutorialStep } from './tutorial'
 import TutorialCoach from './TutorialCoach'
+import { sfx, trackForCourse, useDuck, useMusic } from '../audio'
 import './game.css'
 
 const THEME = WORLDS
@@ -162,6 +163,17 @@ function Game({ course }: { course: CourseId }) {
   const speech = useSpeech(course === 'ja' ? 'ja-JP' : 'en-US')
   const tall = useTallViewport()
 
+  // ------------------------------------------------------------ sound: world music (calmer on the ready screen),
+  // paused with the game and at the run's end (so the fanfare is heard); ducked while the mic listens
+  const over = game?.phase === 'won' || game?.phase === 'lost'
+  useMusic(trackForCourse(course), { variant: game ? 'battle' : 'menu', paused: paused || over })
+  useDuck('mic', speech.listening)
+  const wasPaused = useRef(false)
+  useEffect(() => {
+    if (paused !== wasPaused.current) sfx(paused ? 'open' : 'close')
+    wasPaused.current = paused
+  }, [paused])
+
   // ------------------------------------------------------------ run control
   const start = useCallback(() => {
     if (endTurnTimer.current !== null) window.clearTimeout(endTurnTimer.current)
@@ -244,8 +256,10 @@ function Game({ course }: { course: CourseId }) {
   const tutAllowsEnd = !tStep || (tStep.kind === 'end-turn' && !tut?.confirmSkip)
   const tutAllowsHint = !tStep || ((tStep.kind === 'hint' || tStep.kind === 'play') && !tut?.confirmSkip)
   const toggleHint = useCallback(() => {
-    if (tutAllowsHint) setHint((h) => !h)
-  }, [tutAllowsHint])
+    if (!tutAllowsHint) return
+    if (!hint) sfx('hint')
+    setHint((h) => !h)
+  }, [tutAllowsHint, hint])
 
   // ------------------------------------------------------------ feedback from engine events
   useEffect(() => {
@@ -254,7 +268,10 @@ function Game({ course }: { course: CourseId }) {
     lastSeq.current = game.seq
     if (!fresh.length) return
     const add: Floater[] = []
+    let at = 0 // seconds: one action can produce several events (hit, enemy defeated, run won); space their sounds
     for (const e of fresh) {
+      playEventSound(e, at)
+      at += EVENT_GAP[e.type] ?? 0
       if (e.type === 'cast') {
         const isBlock = (e.block ?? 0) > 0 && !e.damage
         add.push({
@@ -310,6 +327,7 @@ function Game({ course }: { course: CourseId }) {
       if (!had) newNodes++
     }
     const delay = reducedMotion() ? 0 : 900
+    if (newNodes > 0) sfx('node', { delay: game.phase === 'won' ? 1.9 : 1.6 })
     const t = window.setTimeout(() => setRunEnd({ xp, newNodes, mastered, failed }), delay)
     return () => window.clearTimeout(t)
   }, [game, content, course])
@@ -321,13 +339,14 @@ function Game({ course }: { course: CourseId }) {
       const h = game.hand.find((x) => x.uid === uid)
       if (!h || !tutAllowsCard(h.cardId)) return
       speech.stop()
+      if (selected !== uid) sfx('select')
       setSelected(uid)
       setInput('')
       setSpeechMsg('')
       setCastStart(performance.now())
       window.setTimeout(() => inputRef.current?.focus(), 0)
     },
-    [game, busy, paused, content, speech, tutAllowsCard],
+    [game, busy, paused, content, speech, tutAllowsCard, selected],
   )
   const cancelCast = useCallback(() => {
     speech.stop()
@@ -382,6 +401,7 @@ function Game({ course }: { course: CourseId }) {
   const doEndTurn = useCallback(() => {
     if (!game || game.phase !== 'fight' || busy || paused || !tutAllowsEnd) return
     cancelCast()
+    sfx('endTurn')
     setBusy(true)
     const seed = game.seed
     endTurnTimer.current = window.setTimeout(() => {
@@ -398,6 +418,7 @@ function Game({ course }: { course: CourseId }) {
 
   const pickReward = useCallback(
     (cardId: string | null) => {
+      if (cardId) sfx('reward')
       if (tut) {
         // the practice fight ends at the reward pick: nothing is added to a deck
         if (tStep?.kind === 'reward' && !tut.confirmSkip) advanceTut()
@@ -537,7 +558,7 @@ function Game({ course }: { course: CourseId }) {
               Skip tutorial <kbd>Esc</kbd>
             </button>
           ) : (
-            <button type="button" className="px-btn px-btn--ghost px-btn--sm" onClick={() => setPaused(true)} aria-label="Pause">
+            <button type="button" className="px-btn px-btn--ghost px-btn--sm" onClick={() => setPaused(true)} aria-label="Pause" data-sfx="off">
               Pause <kbd>Esc</kbd>
             </button>
           )}
@@ -683,6 +704,7 @@ function Game({ course }: { course: CourseId }) {
       {selectedCard && (
         <form
           className="castbar"
+          data-sfx="off"
           data-tutorial="castbar"
           onSubmit={(e) => {
             e.preventDefault()
@@ -844,7 +866,7 @@ function Game({ course }: { course: CourseId }) {
         <div className="overlay">
           <div className="px-panel panel pause">
             <h2 className="px-title">Paused</h2>
-            <button type="button" className={`px-btn${course === 'ai' ? ' px-btn--teal' : ''}`} onClick={() => setPaused(false)} autoFocus>
+            <button type="button" className={`px-btn${course === 'ai' ? ' px-btn--teal' : ''}`} onClick={() => setPaused(false)} autoFocus data-sfx="off">
               Resume <kbd>Esc</kbd>
             </button>
             <button type="button" className="px-btn px-btn--ghost" onClick={start}>
@@ -853,7 +875,7 @@ function Game({ course }: { course: CourseId }) {
             <Link className="px-btn px-btn--ghost" to="/">
               Quit to home
             </Link>
-            <p className="muted small">Keys: 1–5 pick a card · Enter cast · E end turn · H hint · Esc pause</p>
+            <p className="muted small">Keys: 1–5 pick a card · Enter cast · E end turn · H hint · Esc pause · M mute</p>
           </div>
         </div>
       )}
@@ -864,6 +886,33 @@ function Game({ course }: { course: CourseId }) {
       {runEnd && <ResultScreen game={game} course={course} end={runEnd} cardName={(id) => cardOf(content, id)} onAgain={start} />}
     </div>
   )
+}
+
+/** Seconds to wait after an event before the next one's sound (so a killing blow, the defeat and the fanfare don't overlap). */
+const EVENT_GAP: Partial<Record<GameEvent['type'], number>> = { cast: 0.18, fizzle: 0.15, enemy: 0.12, 'fight-won': 0.55 }
+
+/** The sound for one engine event (the sounds follow the same events as the floaters / lesson strip). */
+function playEventSound(e: GameEvent, delay: number) {
+  const has = (re: RegExp) => e.reasons.some((r) => re.test(r.label))
+  if (e.type === 'cast') {
+    const weak = has(/^Weak!/)
+    const resist = has(/^Resisted/)
+    if ((e.block ?? 0) > 0 && !e.damage) sfx('guard', { weak, delay })
+    else {
+      sfx('cast', { delay })
+      sfx('hit', { weak: weak && !resist, resist: resist && !weak, crit: !!e.crit, delay: delay + 0.06 })
+    }
+    if (has(/^(Sentence!|Chain)/)) sfx('combo', { delay: delay + 0.2 })
+  } else if (e.type === 'fizzle') sfx('fizzle', { delay })
+  else if (e.type === 'enemy') {
+    if (e.damage && e.damage > 0) sfx('enemyAttack', { delay })
+    else if (/guards/.test(e.text)) sfx('enemyGuard', { delay })
+    else if (/powers up/.test(e.text)) sfx('enemyBuff', { delay })
+    else sfx('blocked', { delay })
+  } else if (e.type === 'fight-won') sfx('enemyDefeated', { delay: delay + 0.05 })
+  else if (e.type === 'run-won') sfx('victory', { delay: delay + 0.15 })
+  else if (e.type === 'run-lost') sfx('playerDefeated', { delay: delay + 0.2 })
+  else if (e.type === 'fight-start') sfx('nextEnemy', { delay })
 }
 
 function castPrompt(card: Card, hasLine: boolean): string {
@@ -1056,7 +1105,7 @@ function ReadyScreen(props: {
           </div>
         )}
         <p className="ready-foot">
-          {speech ? 'Voice casting available (allow the microphone).' : 'Voice not supported in this browser — typing only.'} Keys: 1–5 card · Enter cast · E end turn · Esc pause.
+          {speech ? 'Voice casting available (allow the microphone).' : 'Voice not supported in this browser — typing only.'} Keys: 1–5 card · Enter cast · E end turn · Esc pause · M mute.
         </p>
         {sample && <p className="muted small">Using the built-in sample deck while the course deck is being written.</p>}
       </div>

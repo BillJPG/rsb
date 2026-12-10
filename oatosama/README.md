@@ -84,6 +84,13 @@ In most quiz games, knowledge only gates progress. Here it is the combat maths:
 - **Mind maps:** there is an outline editor, and "Generate with AI" turns a node into a mind map.
 - **Navigation:** search with focus, filters by course and kind, and a "Load demo map" button.
 
+### Sound
+
+- **Everything is synthesized at runtime** with the Web Audio API (`src/audio/`): pulse, triangle and noise voices with envelopes and pitch slides, in an 8-bit style. There are no audio files and no third-party sound assets; all effects and music are original.
+- **Effects** follow what happens: card select, cast, fizzle, normal / ×2 weakness / resisted hits, quick casts, guards, enemy attacks, defeats, rewards, a short victory fanfare, sentence combos, Rapid Fire answers, tutor messages and new Knowledge Map nodes.
+- **Music:** two short looping tracks composed in code with a step sequencer: "Lantern Night Market" (Japanese world, pentatonic) and "Gradient Depths" (AI world, arpeggios). Music plays only on the Play page, quieter and slower on the start screen. It fades on route changes, pauses with the game or when the tab is hidden, and is ducked while the tutor speaks or the mic listens.
+- **Controls:** the speaker button in the top bar opens Music and SFX sliders; **M** toggles mute (ignored while typing). Settings are saved with your progress. Audio starts only after your first click or key press, as browsers require.
+
 ## Project documentation
 
 Written for the course project (Generative AI and Applications, Option A). They map the app to the rubric and are raw material for the report and slides.
@@ -188,6 +195,7 @@ What is left to do:
   - Bishop, *PRML*.
   - Sutton & Barto, *Reinforcement Learning*.
   - The original papers: Adam, dropout, batch norm, ResNet, LSTM, ReAct, Toolformer, RAG, SHAP, LIME, SMOTE, and others. Each card's `rule.source` names its paper.
+- **Sound:** original, synthesized in the browser with the Web Audio API; no audio assets.
 - **Libraries:** React, react-router, zustand, react-markdown, react-force-graph-2d, Vite and Express.
 
 ## Known limitations

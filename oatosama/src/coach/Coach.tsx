@@ -5,6 +5,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSS
 import { createPortal } from 'react-dom'
 import { PixelSprite, mascotSprite } from '../art'
 import type { CourseId } from '../types'
+import { sfx } from '../audio'
 import './coach.css'
 
 export interface Box {
@@ -157,6 +158,12 @@ export function CoachLayer({ targets, title, children, actions, course, progress
     ro?.observe(el)
     return () => ro?.disconnect()
   }, [stepKey])
+
+  // a soft chime as each coach dialog (step) opens, and a closing one when the coach goes away
+  useEffect(() => {
+    sfx('open', { delay: 0.2 })
+  }, [stepKey])
+  useEffect(() => () => sfx('close'), [])
 
   // focus + reveal on every new step
   useEffect(() => {

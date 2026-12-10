@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import type { Components } from 'react-markdown'
 import { useStore } from '../store/useStore'
 import { chat } from '../lib/api'
+import { sfx } from '../audio'
 import type { CourseId, KnowledgeNode, NodeKind } from '../types'
 import {
   COURSE_LABEL,
@@ -39,6 +40,7 @@ export function openOrCreateByTitle(title: string, course?: CourseId): string {
   const s = useStore.getState()
   const hit = findByTitle(Object.values(s.nodes), title)
   if (hit) return hit.id
+  sfx('node')
   return s.upsertNode({ kind: 'note', title: title.trim(), course, body: '', links: [] })
 }
 
@@ -144,6 +146,7 @@ export default function NodePanel({ node, edges, onSelect, onClose }: Props) {
         }
       }
       place(rootId, map.children)
+      if (created > 0 || rootId !== node.id) sfx('node')
       setAiMsg({
         kind: 'ok',
         text: `Added ${created} new node${created === 1 ? '' : 's'}${res.offline ? ' (offline demo reply: set OPENROUTER_API_KEY on the server for real AI)' : ` with ${res.model}`}.`,

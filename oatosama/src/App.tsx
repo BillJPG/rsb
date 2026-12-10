@@ -5,6 +5,8 @@ import GamePage from './game/GamePage'
 import TutorPage from './tutor/TutorPage'
 import { useStore } from './store/useStore'
 import { PixelSprite, mascotSprite, starIcon } from './art'
+import { installAudioUnlock, installUiSounds, setAudioSettings, sfx } from './audio'
+import SoundControl from './audio/SoundControl'
 import './pages/chrome.css'
 
 // The force-graph bundle is large; load it only when the map is opened.
@@ -20,8 +22,32 @@ function useTrackCourse() {
   }, [pathname, setLastCourse])
 }
 
+/** Keep the synth in step with the persisted sound settings; M toggles mute (not while typing). */
+function useSound() {
+  const sound = useStore((s) => s.sound)
+  useEffect(() => {
+    installAudioUnlock()
+    installUiSounds()
+  }, [])
+  useEffect(() => setAudioSettings(sound), [sound])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'm' && e.key !== 'M') return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+      const t = e.target as HTMLElement | null
+      if (t && (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable)) return
+      const wasMuted = useStore.getState().sound.muted
+      useStore.getState().toggleMute()
+      if (wasMuted) window.setTimeout(() => sfx('toggle'), 30)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+}
+
 export default function App() {
   useTrackCourse()
+  useSound()
   const xp = useStore((s) => s.xp)
   const course = useStore((s) => s.lastCourse)
   return (
@@ -42,6 +68,7 @@ export default function App() {
         <span className="xp" aria-label={`${xp} XP`}>
           <PixelSprite sprite={starIcon} scale={2} /> {xp}<span className="xp-unit"> XP</span>
         </span>
+        <SoundControl />
       </nav>
       <main>
         <Suspense fallback={<p className="muted">Loading…</p>}>
