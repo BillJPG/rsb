@@ -1,3 +1,4 @@
+import { tuneEnemies } from './tune'
 import type { Card, CardKind, Deck, Enemy, RuleSource } from '../types'
 
 /**
@@ -138,7 +139,7 @@ const cards: Card[] = [
     example: 'Restart 8-queens hill climbing from fresh random boards until a solution appears.',
     cost: 1,
     power: 8,
-    tags: ['random-restart', 'local-search'],
+    tags: ['random-restart', 'escape-local-optimum', 'local-search'],
     rule: r('Random-restart hill climbing is complete with probability approaching 1, since it eventually starts near a global optimum.', `${RN}, Ch. 4.1.1`),
   }),
   card({
@@ -150,7 +151,7 @@ const cards: Card[] = [
     example: 'Schedule exams: early on allow bad swaps to escape traps, later only accept improvements.',
     cost: 2,
     power: 10,
-    tags: ['random-restart', 'lr-schedule', 'local-search'],
+    tags: ['escape-local-optimum', 'lr-schedule', 'local-search'],
     rule: r('Accepting downhill moves with probability e^(ΔE/T) lets search escape local optima; a slow enough cooling schedule finds a global optimum with high probability.', `${RN}, Ch. 4.1.2`),
   }),
 
@@ -445,7 +446,7 @@ const cards: Card[] = [
     id: 'ai-sigmoid',
     kind: 'attack',
     name: 'Sigmoid Activation',
-    answers: ['sigmoid', 'logistic function', 'sigmoid activation', 'tanh'],
+    answers: ['sigmoid', 'logistic function', 'sigmoid activation'],
     meaning: 'Squash values into (0,1); fine for output probabilities, risky in deep hidden layers.',
     example: 'Output layer of a binary classifier: σ(z) = 1 / (1 + e^−z).',
     cost: 0,
@@ -481,7 +482,7 @@ const cards: Card[] = [
     id: 'ai-batch-norm',
     kind: 'guard',
     name: 'Batch Normalization',
-    answers: ['batch normalization', 'batch normalisation', 'batch norm', 'batchnorm', 'bn', 'layer norm', 'normalization'],
+    answers: ['batch normalization', 'batch normalisation', 'batch norm', 'batchnorm', 'bn', 'normalization'],
     meaning: 'Normalise each layer’s activations to zero mean / unit variance per mini-batch.',
     example: 'Insert BatchNorm after each conv so activations stay in a healthy range.',
     cost: 1,
@@ -694,7 +695,7 @@ const enemies: Enemy[] = [
     name: 'Local Minimum Pit',
     art: '🕳️',
     hp: 38,
-    weakTo: ['momentum', 'lr-schedule', 'random-restart'],
+    weakTo: ['momentum', 'lr-schedule', 'random-restart', 'escape-local-optimum'],
     resist: ['greedy'],
     intents: [
       { kind: 'guard', value: 7, label: 'Every neighbour looks worse — stuck on a small dip', demand: 'random-restart' },
@@ -861,7 +862,8 @@ export const aiDeck: Deck = {
   course: 'ai',
   title: 'Gradient Depths — Foundations of AI',
   cards,
-  enemies,
+  // Balance: random play ~20% wins, informed play ~85% (see src/content/tune.ts).
+  enemies: tuneEnemies(enemies, 1.2, 1.3),
 }
 
 /** One-line explanation of every tag used by cards and enemies. */
@@ -878,6 +880,7 @@ export const aiProblemGlossary: Record<string, string> = {
   greedy: 'Takes the locally best-looking step with no lookahead; can get trapped.',
   'local-search': 'Improves one current state by moving to neighbours instead of exploring a tree.',
   'random-restart': 'Restarting from new random points to escape local optima.',
+  'escape-local-optimum': 'Any way out of a local optimum: restarting elsewhere, or accepting worse moves for a while (annealing).',
   'lr-schedule': 'Changing the step size over time: big to explore, small to settle.',
   'bayes-rule': 'Posterior ∝ likelihood × prior: the correct way to update beliefs from evidence.',
   'base-rate': 'How common something is before any evidence; ignoring it is the base-rate fallacy.',

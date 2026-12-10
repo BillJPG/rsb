@@ -21,14 +21,17 @@ for (const f of readdirSync(path.join(root, 'api')).filter((f) => f.endsWith('.t
       if (!handler) return res.status(405).send('method not allowed')
       const url = `http://${req.headers.host}${req.originalUrl}`
       const body = ['GET', 'HEAD'].includes(req.method) ? undefined : req.body
-      const webReq = new Request(url, { method: req.method, headers: req.headers, body })
+      // Client IP for the rate limit in api/_guard.ts: a tunnel's own header if present, else the socket.
+      // Any client-supplied copy is overwritten so it cannot be spoofed.
+      const headers = { ...req.headers, 'x-oato-client-ip': String(req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress ?? 'unknown') }
+      const webReq = new Request(url, { method: req.method, headers, body })
       const out = await handler(webReq)
       res.status(out.status)
       out.headers.forEach((v, k) => res.setHeader(k, v))
       res.send(Buffer.from(await out.arrayBuffer()))
     } catch (e) {
-      console.error(e)
-      res.status(500).json({ error: String(e) })
+      console.error(e) // details stay in the server log; callers (maybe over a tunnel) only see a generic message
+      res.status(500).json({ error: 'internal error' })
     }
   })
 }

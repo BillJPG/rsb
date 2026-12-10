@@ -16,6 +16,8 @@ export interface Card {
   course: CourseId
   level?: JlptLevel // ja only
   kind: CardKind
+  /** ja only: whether the card is a grammar pattern or a vocabulary word (drives the sentence combo). */
+  role?: 'grammar' | 'vocab'
   name: string // what is shown on the card face (e.g. 〜わけにはいかない, or "Dropout")
   /** Inputs accepted when the player casts the card by typing or speaking. Normalised compare (trim, lowercase, kana-insensitive where possible). */
   answers: string[]
@@ -48,6 +50,8 @@ export interface Enemy {
   intents: EnemyIntent[] // cycled in order
   rule: RuleSource // why the weakness is true in the domain
   boss?: boolean
+  /** Optional one-line hint shown when the player asks for help (does not reveal exact tags). */
+  hint?: string
   art: string // a short emoji or code-art key, e.g. '🦊'
 }
 
@@ -93,4 +97,11 @@ export interface RunSummary {
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant'
   content: string
+}
+
+/** Response of POST /api/chat. offline=true: no OPENROUTER_API_KEY on the server, reply is a canned demo line. */
+export interface ChatResponse {
+  reply: string
+  model: string
+  offline: boolean
 }
