@@ -19,12 +19,12 @@ export class SpriteError extends Error {}
 export function validateSprite(s: Sprite, name = 'sprite'): void {
   if (!Number.isInteger(s.w) || !Number.isInteger(s.h) || s.w <= 0 || s.h <= 0) throw new SpriteError(`${name}: bad size ${s.w}x${s.h}`)
   if ('.' in s.palette) throw new SpriteError(`${name}: '.' is reserved for transparent`)
-  const all = [s.rows, ...(s.frames ?? [])]
-  all.forEach((rows, f) => {
-    if (rows.length !== s.h) throw new SpriteError(`${name} frame ${f}: ${rows.length} rows, expected ${s.h}`)
+  const all: Array<[string, string[]]> = [['rows', s.rows], ...(s.frames ?? []).map((f, i): [string, string[]] => [`frame ${i}`, f])]
+  all.forEach(([label, rows]) => {
+    if (rows.length !== s.h) throw new SpriteError(`${name} ${label}: ${rows.length} rows, expected ${s.h}`)
     rows.forEach((r, y) => {
-      if (r.length !== s.w) throw new SpriteError(`${name} frame ${f} row ${y}: ${r.length} chars, expected ${s.w}`)
-      for (const ch of r) if (ch !== '.' && !(ch in s.palette)) throw new SpriteError(`${name} frame ${f} row ${y}: char '${ch}' not in palette`)
+      if (r.length !== s.w) throw new SpriteError(`${name} ${label} row ${y}: ${r.length} chars, expected ${s.w}`)
+      for (const ch of r) if (ch !== '.' && !(ch in s.palette)) throw new SpriteError(`${name} ${label} row ${y}: char '${ch}' not in palette`)
     })
   })
 }

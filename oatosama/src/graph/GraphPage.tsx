@@ -3,9 +3,10 @@ import ForceGraph2D from 'react-force-graph-2d'
 import type { ForceGraphMethods, LinkObject, NodeObject } from 'react-force-graph-2d'
 import { useStore } from '../store/useStore'
 import type { CourseId, KnowledgeNode, NodeKind } from '../types'
+import { PAL } from '../art/palette'
 import NodePanel from './NodePanel'
 import { demoSeeds } from './demoMap'
-import { COURSE_LABEL, COURSE_RING, KIND_COLOR, KIND_LABEL, buildEdges, degrees, neighbours, uniqueTitle } from './graphModel'
+import { COURSE_LABEL, KIND_LABEL, buildEdges, degrees, neighbours, uniqueTitle } from './graphModel'
 import './graph.css'
 
 interface GNode {
@@ -23,6 +24,12 @@ type FGNode = NodeObject<GNode>
 type FGLink = LinkObject<GNode, GLink>
 
 const ALL_KINDS: NodeKind[] = ['card', 'note', 'video', 'mindmap']
+
+// Pixel palette for the map (subset of src/art palette). Kind = fill + shape, course = outer frame.
+const PX = PAL
+const PX_KIND: Record<NodeKind, string> = { card: PAL.amb2, note: PAL.paper, video: PAL.grn1, mindmap: PAL.vio1 }
+const PX_RING: Record<CourseId, string> = { ja: PAL.red2, ai: PAL.tea2 }
+const PX_FONT = "'DotGothic16', 'Noto Sans JP', monospace"
 const radius = (deg: number) => 4 + Math.sqrt(deg) * 2.6
 const endId = (v: FGLink['source']) => (typeof v === 'object' && v ? String(v.id) : String(v))
 
@@ -52,6 +59,10 @@ export default function GraphPage() {
   const fgRef = useRef<ForceGraphMethods<FGNode, FGLink> | undefined>(undefined)
   const cache = useRef(new Map<string, FGNode>())
   const pendingFocus = useRef<string | null>(null)
+  /** Label boxes already drawn this frame (device px), so later labels that would overlap are skipped. */
+  const labelBoxes = useRef<Array<[number, number, number, number]>>([])
+  /** Set by Load demo: fit the view once the layout has settled. */
+  const fitOnStop = useRef(false)
 
   const all = useMemo(() => Object.values(nodes), [nodes])
   const allEdges = useMemo(() => buildEdges(all), [all])
@@ -125,54 +136,110 @@ export default function GraphPage() {
     return s
   }, [hover, selected, nbrs])
 
+  /**
+   * Pixel nodes: drawn in device pixels on an integer grid (snapped), so edges stay hard at every zoom.
+   * Shape = kind (square: card/note, diamond: video/mind map), outer frame = course, 1px ink outline.
+   */
   const drawNode = useCallback(
     (n: FGNode, ctx: CanvasRenderingContext2D, scale: number) => {
-      const x = n.x ?? 0
-      const y = n.y ?? 0
+      const t = ctx.getTransform()
+      const dpr = t.a / Math.max(scale, 1e-6)
+      const p = Math.max(1, Math.round(dpr)) // one "pixel" of the node art in device px
+      const sx = Math.round(t.a * (n.x ?? 0) + t.e)
+      const sy = Math.round(t.d * (n.y ?? 0) + t.f)
+      const k = Math.max(3, Math.round((n.r * t.a) / p)) // half-size in art pixels
       const dim = highlight && !highlight.has(n.id)
-      ctx.globalAlpha = dim ? 0.18 : 1
-      if (n.id === selected) {
-        ctx.beginPath()
-        ctx.arc(x, y, n.r + 5, 0, 2 * Math.PI)
-        ctx.fillStyle = 'rgba(245,177,76,0.25)'
-        ctx.fill()
-      }
-      ctx.beginPath()
-      ctx.arc(x, y, n.r, 0, 2 * Math.PI)
-      ctx.fillStyle = KIND_COLOR[n.kind]
-      ctx.fill()
-      ctx.lineWidth = n.course ? 2.2 : 1
-      ctx.strokeStyle = n.course ? COURSE_RING[n.course] : '#5b5270'
-      ctx.stroke()
-      if (n.kind === 'mindmap') {
-        ctx.beginPath()
-        ctx.arc(x, y, n.r * 0.4, 0, 2 * Math.PI)
-        ctx.fillStyle = '#14121c'
-        ctx.fill()
-      }
       const strong = n.id === selected || n.id === hover || (highlight?.has(n.id) ?? false)
-      if (scale > 0.9 || strong || n.deg >= 3) {
-        const fs = Math.max(11 / scale, 2.2)
-        ctx.font = `${strong ? '600 ' : ''}${fs}px system-ui, "Noto Sans JP", sans-serif`
+      const ring = n.course ? PX_RING[n.course] : PX.ink4
+      const fill = PX_KIND[n.kind]
+      ctx.save()
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.imageSmoothingEnabled = false
+      ctx.globalAlpha = dim ? 0.2 : 1
+      const sq = (h: number, c: string) => {
+        ctx.fillStyle = c
+        ctx.fillRect(sx - h * p, sy - h * p, (2 * h + 1) * p, (2 * h + 1) * p)
+      }
+      const dia = (h: number, c: string) => {
+        ctx.fillStyle = c
+        for (let i = -h; i <= h; i++) {
+          const w = h - Math.abs(i)
+          ctx.fillRect(sx - w * p, sy + i * p, (2 * w + 1) * p, p)
+        }
+      }
+      const diamond = n.kind === 'video' || n.kind === 'mindmap'
+      const shape = diamond ? dia : sq
+      const kk = diamond ? k + 2 : k
+      // drop shadow, course frame, ink outline, fill
+      ctx.fillStyle = PX.ink0
+      if (diamond) {
+        ctx.save()
+        ctx.translate(2 * p, 2 * p)
+        dia(kk + 3, PX.ink0)
+        ctx.restore()
+      } else ctx.fillRect(sx - (kk + 3) * p + 2 * p, sy - (kk + 3) * p + 2 * p, (2 * kk + 7) * p, (2 * kk + 7) * p)
+      shape(kk + 3, PX.ink0)
+      shape(kk + 2, ring)
+      shape(kk, PX.ink0)
+      shape(kk - 1, fill)
+      // top-left light pixel run (light from the top-left, like the sprites)
+      ctx.fillStyle = PX.bone
+      if (diamond) ctx.fillRect(sx - p, sy - (kk - 2) * p, p * 2, p)
+      else ctx.fillRect(sx - (kk - 2) * p, sy - (kk - 2) * p, Math.max(1, kk - 1) * p, p)
+      if (n.kind === 'mindmap') dia(Math.max(1, Math.floor(kk / 3)), PX.ink1)
+      if (n.kind === 'note') {
+        ctx.fillStyle = PX.ink3
+        for (let j = -1; j <= 1; j++) ctx.fillRect(sx - (kk - 3) * p, sy + j * 2 * p, Math.max(1, 2 * kk - 5) * p, p)
+      }
+      if (n.kind === 'video') {
+        ctx.fillStyle = PX.ink0
+        for (let i = -2; i <= 2; i++) ctx.fillRect(sx - p, sy + i * p, (3 - Math.abs(i)) * p, p)
+      }
+      // selection: blocky corner brackets
+      if (n.id === selected) {
+        const o = (kk + 6) * p
+        const L = 5 * p
+        ctx.fillStyle = PX.amb2
+        for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+          const cx = sx + dx * o
+          const cy = sy + dy * o
+          ctx.fillRect(dx < 0 ? cx : cx - L, dy < 0 ? cy : cy - 2 * p, L, 2 * p)
+          ctx.fillRect(dx < 0 ? cx : cx - 2 * p, dy < 0 ? cy : cy - L, 2 * p, L)
+        }
+      }
+      // labels show from a lower zoom now that overlapping ones are skipped (see labelBoxes)
+      if (scale > 0.5 || strong || n.deg >= 3) {
+        const fs = Math.round(14 * dpr)
+        ctx.font = `${fs}px ${PX_FONT}`
         ctx.textAlign = 'center'
         ctx.textBaseline = 'top'
         const label = n.title.length > 32 ? n.title.slice(0, 31) + '…' : n.title
-        ctx.lineWidth = 3 / scale
-        ctx.strokeStyle = '#14121c'
-        ctx.strokeText(label, x, y + n.r + 2)
-        ctx.fillStyle = strong ? '#fff' : '#cfc6e6'
-        ctx.fillText(label, x, y + n.r + 2)
+        const ty = sy + (kk + 5) * p
+        // greedy de-overlap: skip a label whose box hits one already drawn (hovered/selected ones always draw)
+        const lw = ctx.measureText(label).width + 4 * p
+        const box: [number, number, number, number] = [sx - lw / 2, ty - p, sx + lw / 2, ty + fs + 3 * p]
+        const hits = labelBoxes.current.some(([a, b, c, d]) => box[0] < c && box[2] > a && box[1] < d && box[3] > b)
+        if (hits && !strong) {
+          ctx.restore()
+          return
+        }
+        labelBoxes.current.push(box)
+        // hard 1px ink outline: stamp the text at the 8 neighbours instead of a soft stroke
+        ctx.fillStyle = PX.ink0
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]] as const) ctx.fillText(label, sx + dx * p, ty + dy * p)
+        ctx.fillText(label, sx + 2 * p, ty + 2 * p)
+        ctx.fillStyle = strong ? PX.bone : PX.paper
+        ctx.fillText(label, sx, ty)
       }
-      ctx.globalAlpha = 1
+      ctx.restore()
     },
     [highlight, selected, hover],
   )
 
   const paintPointer = useCallback((n: FGNode, color: string, ctx: CanvasRenderingContext2D) => {
+    const r = n.r + 3
     ctx.fillStyle = color
-    ctx.beginPath()
-    ctx.arc(n.x ?? 0, n.y ?? 0, n.r + 2, 0, 2 * Math.PI)
-    ctx.fill()
+    ctx.fillRect((n.x ?? 0) - r, (n.y ?? 0) - r, r * 2, r * 2)
   }, [])
 
   const linkColor = useCallback(
@@ -180,9 +247,9 @@ export default function GraphPage() {
       const a = endId(l.source)
       const b = endId(l.target)
       const centre = hover ?? selected
-      if (centre && (a === centre || b === centre)) return '#f5b14c'
-      if (highlight) return 'rgba(120,110,150,0.12)'
-      return l.kind === 'wiki' ? 'rgba(143,184,255,0.45)' : 'rgba(200,190,230,0.4)'
+      if (centre && (a === centre || b === centre)) return PX.amb1
+      if (highlight) return 'rgba(91,80,128,0.25)'
+      return l.kind === 'wiki' ? PX.tea1 : PX.ink4
     },
     [hover, selected, highlight],
   )
@@ -209,8 +276,20 @@ export default function GraphPage() {
     }
     setCourse('all')
     setKinds({ card: true, note: true, video: true, mindmap: true })
+    fitOnStop.current = true
     setTimeout(() => fgRef.current?.zoomToFit(600, 60), 900)
   }
+
+  // More room between nodes than the d3 defaults, so titles have space (Obsidian-like spread).
+  useEffect(() => {
+    const fg = fgRef.current
+    if (!fg) return
+    const link = fg.d3Force('link') as { distance?: (d: number) => unknown } | undefined
+    link?.distance?.(70)
+    const charge = fg.d3Force('charge') as { strength?: (s: number) => unknown } | undefined
+    charge?.strength?.(-220)
+    fg.d3ReheatSimulation()
+  }, [graphData])
 
   const runSearch = (q: string) => {
     const s = q.trim().toLowerCase()
@@ -276,7 +355,7 @@ export default function GraphPage() {
               onClick={() => setKinds((s) => ({ ...s, [k]: !s[k] }))}
               aria-pressed={kinds[k]}
             >
-              <span className="kg-dot" style={{ background: KIND_COLOR[k] }} />
+              <span className={`kg-dot kg-dot--${k}`} />
               {KIND_LABEL[k]}
             </button>
           ))}
@@ -314,10 +393,10 @@ export default function GraphPage() {
           <b>{stats.edges}</b> links
         </span>
         <span>
-          <i className="kg-ring" style={{ borderColor: COURSE_RING.ja }} /> {COURSE_LABEL.ja} <b>{stats.ja}</b>
+          <i className="kg-ring kg-ring--ja" /> {COURSE_LABEL.ja} <b>{stats.ja}</b>
         </span>
         <span>
-          <i className="kg-ring" style={{ borderColor: COURSE_RING.ai }} /> {COURSE_LABEL.ai} <b>{stats.ai}</b>
+          <i className="kg-ring kg-ring--ai" /> {COURSE_LABEL.ai} <b>{stats.ai}</b>
         </span>
         {stats.shared > 0 && (
           <span>
@@ -336,68 +415,79 @@ export default function GraphPage() {
       </div>
 
       <div className={`kg-main ${selNode ? 'with-panel' : ''}`}>
-        <div className="kg-canvas" ref={wrapRef}>
-          {all.length > 0 && (
-            <ForceGraph2D<GNode, GLink>
-              ref={fgRef}
-              width={size.w}
-              height={size.h}
-              graphData={graphData}
-              backgroundColor="#14121c"
-              nodeId="id"
-              nodeLabel={(n) => `${n.title} · ${n.kind}${n.course ? ' · ' + COURSE_LABEL[n.course] : ''}`}
-              nodeCanvasObject={drawNode}
-              nodePointerAreaPaint={paintPointer}
-              linkColor={linkColor}
-              linkWidth={(l) => {
-                const c = hover ?? selected
-                return c && (endId(l.source) === c || endId(l.target) === c) ? 2 : 1
-              }}
-              linkLineDash={(l) => (l.kind === 'wiki' ? [3, 2] : null)}
-              onNodeHover={(n) => setHover(n ? String(n.id) : null)}
-              onNodeClick={(n) => setSelected(String(n.id))}
-              onBackgroundClick={() => setSelected(null)}
-              onEngineTick={() => {
-                const id = pendingFocus.current
-                const g = id ? cache.current.get(id) : undefined
-                if (id && g && g.x !== undefined && g.y !== undefined) {
-                  pendingFocus.current = null
-                  focus(id)
-                }
-              }}
-              autoPauseRedraw={false}
-              cooldownTicks={200}
-              d3VelocityDecay={0.3}
-            />
-          )}
-          {all.length === 0 && (
-            <div className="kg-empty">
-              <h2>Your Knowledge Map is empty</h2>
-              <p>
-                Every card you cast correctly in <b>Play</b> unlocks a card node here. Notes you save in <b>AI Class</b> appear too.
-                Link ideas with <code>[[double brackets]]</code> and watch your map grow.
-              </p>
-              <div className="kg-row">
-                <button className="kg-primary" onClick={() => create('note')}>
-                  Add your first note
-                </button>
-                <button onClick={loadDemo}>Load demo map</button>
+        <div className="kg-stage">
+          <div className="kg-canvas" ref={wrapRef}>
+            {all.length > 0 && (
+              <ForceGraph2D<GNode, GLink>
+                ref={fgRef}
+                width={size.w}
+                height={size.h}
+                graphData={graphData}
+                backgroundColor="rgba(0,0,0,0)"
+                nodeId="id"
+                nodeLabel={(n) => `${n.title} · ${n.kind}${n.course ? ' · ' + COURSE_LABEL[n.course] : ''}`}
+                nodeCanvasObject={drawNode}
+                nodePointerAreaPaint={paintPointer}
+                linkColor={linkColor}
+                linkWidth={(l) => {
+                  const c = hover ?? selected
+                  return c && (endId(l.source) === c || endId(l.target) === c) ? 2 : 1
+                }}
+                linkLineDash={(l) => (l.kind === 'wiki' ? [3, 2] : null)}
+                onNodeHover={(n) => setHover(n ? String(n.id) : null)}
+                onNodeClick={(n) => setSelected(String(n.id))}
+                onBackgroundClick={() => setSelected(null)}
+                onRenderFramePre={() => {
+                  labelBoxes.current = []
+                }}
+                onEngineStop={() => {
+                  if (fitOnStop.current) {
+                    fitOnStop.current = false
+                    fgRef.current?.zoomToFit(500, 60)
+                  }
+                }}
+                onEngineTick={() => {
+                  const id = pendingFocus.current
+                  const g = id ? cache.current.get(id) : undefined
+                  if (id && g && g.x !== undefined && g.y !== undefined) {
+                    pendingFocus.current = null
+                    focus(id)
+                  }
+                }}
+                autoPauseRedraw={false}
+                cooldownTicks={200}
+                d3VelocityDecay={0.3}
+              />
+            )}
+            {all.length === 0 && (
+              <div className="kg-empty">
+                <h2>Your Knowledge Map is empty</h2>
+                <p>
+                  Every card you cast correctly in <b>Play</b> unlocks a card node here. Notes you save in <b>AI Class</b> appear too.
+                  Link ideas with <code>[[double brackets]]</code> and watch your map grow.
+                </p>
+                <div className="kg-row">
+                  <button className="kg-primary" onClick={() => create('note')}>
+                    Add your first note
+                  </button>
+                  <button onClick={loadDemo}>Load demo map</button>
+                </div>
               </div>
-            </div>
-          )}
-          {all.length > 0 && visible.length === 0 && <div className="kg-hint">No nodes match these filters.</div>}
+            )}
+            {all.length > 0 && visible.length === 0 && <div className="kg-hint">No nodes match these filters.</div>}
+          </div>
           {all.length > 0 && (
             <div className="kg-legend">
               {ALL_KINDS.map((k) => (
                 <span key={k}>
-                  <span className="kg-dot" style={{ background: KIND_COLOR[k] }} /> {k}
+                  <span className={`kg-dot kg-dot--${k}`} /> {k}
                 </span>
               ))}
               <span>
-                <i className="kg-ring" style={{ borderColor: COURSE_RING.ja }} /> ja
+                <i className="kg-ring kg-ring--ja" /> ja
               </span>
               <span>
-                <i className="kg-ring" style={{ borderColor: COURSE_RING.ai }} /> ai
+                <i className="kg-ring kg-ring--ai" /> ai
               </span>
               <span>┄ wikilink</span>
               <button className="kg-linkbtn" onClick={loadDemo} title="Adds any missing demo nodes">

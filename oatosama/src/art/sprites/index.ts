@@ -13,6 +13,7 @@ import {
 } from './common'
 
 export * from './common'
+export * from './ui'
 export { aiSprites, jaSprites }
 
 /** Enemy sprite by Enemy.id; falls back to the course's generic enemy when none is authored yet. */

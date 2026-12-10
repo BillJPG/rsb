@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PixelSprite, boltIcon, flameIcon, micIcon } from '../art'
 import type { Card, CourseId, JlptLevel } from '../types'
 import { matches } from '../lib/match'
 import { acceptedAnswers } from '../game/engine'
@@ -121,7 +122,7 @@ export default function RapidFire({ course, level, sttLang, onDone, onClose }: P
     return (
       <div className="rapid panel">
         <div className="rapid-head">
-          <h3>⚡ Rapid Fire — results</h3>
+          <h3><PixelSprite sprite={boltIcon} scale={2} className="tico" /> Rapid Fire — results</h3>
           <button className="ghost" onClick={onClose}>Close</button>
         </div>
         <p className="rapid-score">
@@ -144,9 +145,9 @@ export default function RapidFire({ course, level, sttLang, onDone, onClose }: P
   return (
     <div className={`rapid panel ${flash ?? ''}`}>
       <div className="rapid-head">
-        <h3>⚡ Rapid Fire</h3>
+        <h3><PixelSprite sprite={boltIcon} scale={2} className="tico" /> Rapid Fire</h3>
         <span className="rapid-meta">
-          {idx + 1}/{cards.length} · 🔥 streak {streak} · {left}s
+          {idx + 1}/{cards.length} · <PixelSprite sprite={flameIcon} scale={2} className="tico" /> streak {streak} · {left}s
         </span>
         <button className="ghost" onClick={onClose}>Quit</button>
       </div>
@@ -169,8 +170,8 @@ export default function RapidFire({ course, level, sttLang, onDone, onClose }: P
       >
         <input ref={inputRef} value={input} maxLength={200} onChange={(e) => setInput(e.target.value)} placeholder={course === 'ja' ? '例: わけにはいかない' : 'e.g. breadth-first search'} />
         {sttSupported() && (
-          <button type="button" className={`mic ${listening ? 'on' : ''}`} onClick={mic} title="Say it">
-            🎤
+          <button type="button" className={`mic ${listening ? 'on' : ''}`} onClick={mic} title="Say it" aria-label="Say it">
+            <PixelSprite sprite={micIcon} scale={2} className="tico" />
           </button>
         )}
         <button type="submit">Cast</button>

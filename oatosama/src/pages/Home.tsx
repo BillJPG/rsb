@@ -1,6 +1,10 @@
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { PixelBackdrop, PixelCard, PixelSprite, getEnemySprite, linkIcon, mascotSprite, starIcon, swordIcon, type Sprite } from '../art'
+import { logoSprite } from './pixelLogo'
 import { useStore } from '../store/useStore'
 import { decks } from '../content'
+import { WORLDS } from '../game/worlds'
 import type { CourseId, JlptLevel } from '../types'
 import './home.css'
 
@@ -24,72 +28,50 @@ function rankOf(xp: number) {
   return { name, level: i + 1, next, pct }
 }
 
-/** Oato, the mascot: an oat bun with glasses and a moustache. Drawn in SVG, no assets. */
-export function Oato({ size = 150 }: { size?: number }) {
-  return (
-    <svg className="oato" width={size} height={size} viewBox="0 0 120 120" role="img" aria-label="Oato, the oat bun mascot">
-      <defs>
-        <radialGradient id="oato-bun" cx="45%" cy="35%" r="65%">
-          <stop offset="0%" stopColor="#ffe2a8" />
-          <stop offset="70%" stopColor="#f0b766" />
-          <stop offset="100%" stopColor="#c98a3d" />
-        </radialGradient>
-      </defs>
-      <ellipse cx="60" cy="108" rx="34" ry="6" fill="#000" opacity=".35" />
-      <g className="oato-body">
-        <path d="M18 70 C18 36 38 18 60 18 C82 18 102 36 102 70 C102 92 84 102 60 102 C36 102 18 92 18 70Z" fill="url(#oato-bun)" stroke="#8a5a22" strokeWidth="2" />
-        {/* oat flakes */}
-        <ellipse cx="44" cy="32" rx="5" ry="2.4" fill="#fff3d6" transform="rotate(-25 44 32)" />
-        <ellipse cx="62" cy="26" rx="5" ry="2.4" fill="#fff3d6" transform="rotate(8 62 26)" />
-        <ellipse cx="79" cy="34" rx="5" ry="2.4" fill="#fff3d6" transform="rotate(30 79 34)" />
-        {/* glasses */}
-        <g fill="#1d1a28" fillOpacity=".15" stroke="#2a2238" strokeWidth="2.5">
-          <circle cx="45" cy="60" r="11" />
-          <circle cx="75" cy="60" r="11" />
-        </g>
-        <path d="M56 60 L64 60" stroke="#2a2238" strokeWidth="2.5" />
-        <g className="oato-eyes" fill="#2a2238">
-          <circle cx="45" cy="61" r="3.4" />
-          <circle cx="75" cy="61" r="3.4" />
-        </g>
-        <circle cx="34" cy="76" r="5" fill="#ff8a7a" opacity=".45" />
-        <circle cx="86" cy="76" r="5" fill="#ff8a7a" opacity=".45" />
-        {/* moustache */}
-        <path d="M60 76 C54 70 44 72 40 80 C46 78 52 80 60 79 C68 80 74 78 80 80 C76 72 66 70 60 76Z" fill="#5b3a1a" />
-        <path d="M54 86 Q60 90 66 86" stroke="#5b3a1a" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-      </g>
-      {/* sparkle */}
-      <path className="oato-spark" d="M104 20 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z" fill="#f5b14c" />
-    </svg>
-  )
-}
-
 interface CourseInfo {
   id: CourseId
   title: string
   sub: string
   blurb: string
-  icon: string
+  /** Portrait figure for the course card: one of the course's own monsters. */
+  sprite: Sprite
 }
 
 const COURSES: CourseInfo[] = [
   {
     id: 'ja',
     title: '日本語 Japanese',
-    sub: 'Kotodama Night Market',
+    sub: WORLDS.ja.title,
     blurb: 'Yokai customers make demands. Answer with the right grammar: keigo for the shrine elder, hearsay for the gossip cat.',
-    icon: '🏮',
+    sprite: getEnemySprite('ja-n3-chochin-obake', 'ja'),
   },
   {
     id: 'ai',
     title: 'Foundations of AI',
-    sub: 'Gradient Depths',
+    sub: WORLDS.ai.title,
     blurb: 'Dungeon monsters are ML failure modes. Beat the Overfit Slime with regularisation, the Maze Golem with A*.',
-    icon: '🧠',
+    sprite: getEnemySprite('ai-enemy-overfit-slime', 'ai'),
   },
 ]
 
+/** Whole-number logo scale that fits the screen: 6 on desktop, 3 on phones (never a blurry fractional scale). */
+function useLogoScale(): number {
+  const q = '(max-width: 600px)'
+  const get = () => (typeof window !== 'undefined' && window.matchMedia?.(q).matches ? 3 : 6)
+  const [k, setK] = useState(get)
+  useEffect(() => {
+    const m = window.matchMedia?.(q)
+    if (!m) return
+    const on = () => setK(m.matches ? 3 : 6)
+    on()
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  return k
+}
+
 export default function Home() {
+  const logoScale = useLogoScale()
   const navigate = useNavigate()
   const xp = useStore((s) => s.xp)
   const stats = useStore((s) => s.stats)
@@ -133,38 +115,62 @@ export default function Home() {
 
   const greeting = runs.length === 0 ? 'Pick a course and play your first run. Every card you master grows your Knowledge Map.' : `Welcome back, ${playerName}. Your weak cards are waiting in AI Class.`
 
+  const bar = (pct: number) => ({ '--value': `${Math.max(0, Math.min(100, pct))}%` }) as CSSProperties
+
   return (
     <section className="home">
-      <header className="home-hero">
-        <Oato />
+      <header className={`home-title course-${lastCourse}`}>
+        <PixelBackdrop course={lastCourse} variant="menu" seed={7} />
+        <div className="home-title-shade" aria-hidden />
+        <div className="home-mascot">
+          <PixelSprite sprite={mascotSprite} scale={logoScale === 3 ? 4 : 5} title="Oato-sensei, the oat bun mascot" />
+          <span className="home-mascot-shadow" aria-hidden />
+        </div>
         <div className="hero-text">
-          <h1>
-            Oatosama <span className="jp">おーとさま</span>
+          <h1 className="home-logo">
+            <PixelSprite sprite={logoSprite} scale={logoScale} frameMs={900} className="home-logo-img" />
+            <span className="sr-only">Oatosama</span>
+            <span className="jp">おーとさま</span>
           </h1>
           <p className="tagline">Draw cards. Speak them. What you know decides who wins.</p>
-          <p className="muted">{greeting}</p>
+          <p className="home-greet">
+            <span className="home-blink" aria-hidden>
+              ▶
+            </span>{' '}
+            {greeting}
+          </p>
         </div>
-        <div className="player-card" aria-label="Player progress">
+        <div className="player-card px-panel px-panel--dark" aria-label="Player progress">
           <div className="pc-rank">
-            <span className="pc-lv">Lv {rank.level}</span> {rank.name}
+            <span className="px-badge px-badge--num">LV{rank.level}</span> <span className="pc-rankname">{rank.name}</span>
           </div>
-          <div className="xpbar" aria-label={`${rank.pct}% to next rank`}>
-            <div style={{ width: `${rank.pct}%` }} />
+          <div className="pc-xprow">
+            <span className="pc-xplabel px-num">XP</span>
+            <span
+              className="px-bar px-bar--xp px-bar--lg"
+              role="meter"
+              aria-label={`${rank.pct}% to next rank`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={rank.pct}
+              style={bar(rank.pct)}
+            />
           </div>
           <div className="pc-xp">
-            ✦ {xp} XP{rank.next ? <span className="muted"> / {rank.next}</span> : null}
+            <PixelSprite sprite={starIcon} scale={2} /> <span className="px-num">{xp}</span>
+            {rank.next ? <span className="muted"> / {rank.next} XP</span> : <span className="muted"> XP</span>}
           </div>
           <div className="pc-stats">
             <div>
-              <b>{runs.length}</b>
+              <b className="px-num">{runs.length}</b>
               <span>runs</span>
             </div>
             <div>
-              <b>{allStats.filter(isMastered).length}</b>
-              <span>cards mastered</span>
+              <b className="px-num">{allStats.filter(isMastered).length}</b>
+              <span>mastered</span>
             </div>
             <div>
-              <b>{nodeList.length}</b>
+              <b className="px-num">{nodeList.length}</b>
               <span>map nodes</span>
             </div>
           </div>
@@ -174,76 +180,112 @@ export default function Home() {
       <div className="home-courses">
         {COURSES.map((c) => {
           const s = perCourse(c.id)
+          const current = lastCourse === c.id
+          const masteredPct = Math.round((s.mastered / Math.max(1, s.total)) * 100)
+          const winPct = s.runs ? Math.round((s.wins / s.runs) * 100) : 0
           return (
-            <article key={c.id} className={`hcourse hcourse-${c.id}${lastCourse === c.id ? ' current' : ''}`} onClick={() => setLastCourse(c.id)}>
-              <div className="hcourse-head">
-                <span className="hcourse-icon" aria-hidden>
-                  {c.icon}
-                </span>
-                <div>
+            <article key={c.id} className={`hcourse px-panel px-panel--${c.id} course-${c.id}${current ? ' current' : ''}`} onClick={() => setLastCourse(c.id)}>
+              <button
+                type="button"
+                className="hcourse-pick"
+                aria-pressed={current}
+                aria-label={`Choose course: ${c.title}${current ? ' (current)' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setLastCourse(c.id)
+                }}
+              >
+                <PixelCard
+                  cost={c.id === 'ja' ? (jlptLevel === 'N3' ? 3 : 2) : 3}
+                  title={c.sub}
+                  subtitle={c.id === 'ja' ? `JLPT ${jlptLevel}` : 'Search · ML · RL'}
+                  kind={c.id === 'ja' ? 'combo' : 'skill'}
+                  power={0}
+                  course={c.id}
+                  sprite={c.sprite}
+                  state={current ? 'selected' : 'normal'}
+                  seed={c.id === 'ja' ? 3 : 5}
+                  className="hcard"
+                />
+              </button>
+
+              <div className="hcourse-info">
+                <div className="hcourse-head">
                   <h2>{c.title}</h2>
-                  <div className="hcourse-sub">{c.sub}</div>
+                  {current && <span className="px-badge">current</span>}
                 </div>
-                {lastCourse === c.id && <span className="badge">current</span>}
-              </div>
-              <p className="hcourse-blurb">{c.blurb}</p>
+                <div className={`px-banner ${c.id === 'ai' ? 'px-banner--teal' : ''} hcourse-sub`}>{c.sub}</div>
+                <p className="hcourse-blurb">{c.blurb}</p>
 
-              {c.id === 'ja' && (
-                <div className="level-pick" role="radiogroup" aria-label="JLPT level">
-                  <span className="muted">JLPT level</span>
-                  {(['N3', 'N2'] as JlptLevel[]).map((l) => (
-                    <button
-                      key={l}
-                      type="button"
-                      role="radio"
-                      aria-checked={jlptLevel === l}
-                      className={jlptLevel === l ? 'on' : ''}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setJlptLevel(l)
-                        setLastCourse('ja')
-                      }}
-                    >
-                      {l}
-                    </button>
-                  ))}
+                {c.id === 'ja' && (
+                  <div className="level-pick" role="radiogroup" aria-label="JLPT level">
+                    <span className="lp-label">JLPT</span>
+                    {(['N3', 'N2'] as JlptLevel[]).map((l) => (
+                      <button
+                        key={l}
+                        type="button"
+                        role="radio"
+                        aria-checked={jlptLevel === l}
+                        className={`px-btn px-btn--sm ${jlptLevel === l ? 'on' : 'px-btn--ghost'}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setJlptLevel(l)
+                          setLastCourse('ja')
+                        }}
+                      >
+                        <span className="px-num">{l}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <dl className="hcourse-stats">
+                  <dt>Mastered</dt>
+                  <dd>
+                    <span className="px-bar px-bar--xp" role="meter" aria-label={`${s.mastered} of ${s.total} cards mastered`} aria-valuemin={0} aria-valuemax={s.total} aria-valuenow={s.mastered} style={bar(masteredPct)} />
+                    <b className="px-num">
+                      {s.mastered}/{s.total}
+                    </b>
+                  </dd>
+                  <dt>Runs won</dt>
+                  <dd>
+                    <span className="px-bar px-bar--hp" role="meter" aria-label={`${s.wins} of ${s.runs} runs won`} aria-valuemin={0} aria-valuemax={Math.max(1, s.runs)} aria-valuenow={s.wins} style={bar(winPct)} />
+                    <b className="px-num">
+                      {s.wins}/{s.runs}
+                    </b>
+                  </dd>
+                  <dt>Accuracy</dt>
+                  <dd>
+                    <span className="px-bar px-bar--sp" role="meter" aria-label={`Accuracy ${s.accuracy ?? 0}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.accuracy ?? 0} style={bar(s.accuracy ?? 0)} />
+                    <b className="px-num">{s.accuracy === null ? '--' : `${s.accuracy}%`}</b>
+                  </dd>
+                </dl>
+                <div className="hcourse-nodes muted">
+                  <PixelSprite sprite={linkIcon} scale={2} /> {s.nodes} map nodes
                 </div>
-              )}
-
-              <div className="hcourse-stats">
-                <span>
-                  <b>{s.mastered}</b>/{s.total} mastered
-                </span>
-                <span>
-                  <b>{s.wins}</b>/{s.runs} runs won
-                </span>
-                <span>
-                  <b>{s.accuracy ?? '–'}</b>
-                  {s.accuracy !== null && '%'} accuracy
-                </span>
-                <span>
-                  <b>{s.nodes}</b> nodes
-                </span>
-              </div>
-              <div className="mastery-bar">
-                <div style={{ width: `${Math.round((s.mastered / Math.max(1, s.total)) * 100)}%` }} />
               </div>
 
               <div className="hcourse-actions">
-                <button type="button" className="big-entry play" onClick={() => go(c.id, `/play/${c.id}`)}>
-                  <span className="be-icon">⚔️</span>
-                  <span className="be-title">Play</span>
-                  <span className="be-sub">Card roguelite: cast by speaking or typing</span>
+                <button type="button" className="px-btn px-btn--lg big-entry" onClick={(e) => { e.stopPropagation(); go(c.id, `/play/${c.id}`) }}>
+                  <PixelSprite sprite={swordIcon} scale={3} />
+                  <span className="be-text">
+                    <span className="be-title">Play</span>
+                    <span className="be-sub">Cast spells by voice or keys</span>
+                  </span>
                 </button>
-                <button type="button" className="big-entry tutor" onClick={() => go(c.id, tutorLink(c.id))}>
-                  <span className="be-icon">🎓</span>
-                  <span className="be-title">AI Class</span>
-                  <span className="be-sub">{lastMisfires(c.id).length ? `Oato-sensei reviews the ${lastMisfires(c.id).length} spell(s) that misfired last run` : 'Oato-sensei reviews your weak cards'}</span>
+                <button type="button" className="px-btn px-btn--lg px-btn--teal big-entry" onClick={(e) => { e.stopPropagation(); go(c.id, tutorLink(c.id)) }}>
+                  <PixelSprite sprite={mascotSprite} scale={1} animate={false} />
+                  <span className="be-text">
+                    <span className="be-title">AI Class</span>
+                    <span className="be-sub">{lastMisfires(c.id).length ? `Review ${lastMisfires(c.id).length} misfired spell(s)` : 'Sensei fixes weak cards'}</span>
+                  </span>
                 </button>
-                <button type="button" className="big-entry map" onClick={() => go(c.id, '/graph')}>
-                  <span className="be-icon">🕸️</span>
-                  <span className="be-title">Knowledge Map</span>
-                  <span className="be-sub">Notes, cards and mind maps you unlocked</span>
+                <button type="button" className="px-btn px-btn--lg px-btn--ghost big-entry" onClick={(e) => { e.stopPropagation(); go(c.id, '/graph') }}>
+                  <PixelSprite sprite={linkIcon} scale={3} />
+                  <span className="be-text">
+                    <span className="be-title">Knowledge Map</span>
+                    <span className="be-sub">Notes & mind maps</span>
+                  </span>
                 </button>
               </div>
             </article>
@@ -251,7 +293,7 @@ export default function Home() {
         })}
       </div>
 
-      <footer className="home-foot muted">
+      <footer className="home-foot px-panel px-panel--dark">
         Learning loop: <b>Play</b> to find what you don't know → <b>AI Class</b> to fix it → <b>Knowledge Map</b> to keep it. Progress lives in this browser
         (localStorage). <Link to="/graph">Open the map</Link>
       </footer>

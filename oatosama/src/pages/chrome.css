@@ -1,0 +1,56 @@
+/* App chrome (top nav, not-found) on top of the base .topnav rules in src/styles.css. */
+.px-nav {
+  gap: 6px; padding: 6px 16px; min-height: 56px;
+  background:
+    linear-gradient(var(--px-ink2), var(--px-ink2)) 0 0 / 100% calc(100% - 6px) no-repeat,
+    repeating-linear-gradient(90deg, var(--px-ink3) 0 8px, var(--px-ink2) 8px 16px) 0 100% / 100% 6px no-repeat;
+}
+.px-nav .brand {
+  display: inline-flex; align-items: center; gap: 10px;
+  font-family: var(--px-font-num); font-size: 16px; letter-spacing: 1px;
+}
+.px-nav .brand .px-sprite { transform: translateY(-2px); }
+.px-nav .brand:hover { background: none; border-color: transparent; }
+.px-nav .brand:hover span { color: var(--px-bone); }
+.px-nav .px-navlink {
+  font-family: var(--px-font-num); font-size: 12px; line-height: 1.2;
+  padding: 10px 12px 8px; border: 3px solid transparent;
+}
+.px-nav .px-navlink:hover { background: var(--px-ink3); border-color: var(--px-ink0); box-shadow: inset 2px 2px 0 var(--px-ink4); }
+.px-nav .px-navlink.active {
+  background: var(--px-amb1); color: var(--px-ink0); border-color: var(--px-ink0);
+  box-shadow: inset 2px 2px 0 var(--px-amb2), inset -2px -2px 0 var(--px-amb0), 3px 3px 0 var(--px-ink0);
+}
+.px-nav .px-navlink:focus-visible, .px-nav .brand:focus-visible { outline: 3px solid var(--px-bone); outline-offset: 2px; }
+.topnav.px-nav .nav-course {
+  font-size: 14px; padding: 4px 10px; color: var(--px-ink0); background: var(--px-accent);
+  border: 3px solid var(--px-ink0); box-shadow: inset 2px 2px 0 var(--px-accent-glow), 2px 2px 0 var(--px-ink0);
+}
+.topnav.px-nav .xp {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
+  background: var(--px-ink1); border: 3px solid var(--px-ink0); box-shadow: inset 2px 2px 0 var(--px-ink0);
+}
+
+.px-notfound { max-width: 560px; margin: 48px auto; text-align: center; display: grid; justify-items: center; gap: 4px; }
+.px-notfound h2 { margin: 8px 0 0; }
+
+@media (max-width: 720px) {
+  .px-nav .px-navlink { font-size: 12px; padding: 8px 8px 6px; }
+  .px-nav .brand span { display: none; }
+}
+
+/* phones: the nav is ONE 48px row. Brand icon only, 3 short links, course badge hidden, XP as a single chip;
+   if a narrow screen still can't fit it, it scrolls sideways instead of wrapping. */
+@media (max-width: 600px) {
+  .topnav.px-nav {
+    flex-wrap: nowrap; gap: 4px; padding: 4px 8px 10px; min-height: 0; height: 54px;
+    overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  }
+  .topnav.px-nav::-webkit-scrollbar { display: none; }
+  .px-nav .brand { margin-right: 4px; padding: 4px; flex: none; }
+  .px-nav .px-navlink { flex: none; font-size: 13px; padding: 8px 6px 6px; white-space: nowrap; }
+  .px-nav .nl-long { display: none; }
+  .topnav.px-nav .nav-course { display: none; }
+  .topnav.px-nav .xp { flex: none; margin-left: auto; padding: 4px 6px; gap: 4px; }
+  .topnav.px-nav .xp-unit { display: none; }
+}

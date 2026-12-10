@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { PixelSprite, boltIcon, micIcon, muteIcon, playIcon, recordIcon, replayIcon, scrollIcon, speakerIcon, stopIcon, swordIcon } from '../art'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import type { ChatMessage, CourseId } from '../types'
@@ -291,12 +292,12 @@ function Tutor({ course }: { course: CourseId }) {
           <AvatarStage speaking={speaking} listening={listening} inCall={inCall} muted={muted} anam={anam} course={course} />
           <div className="call-controls">
             {!inCall ? (
-              <button className="start" onClick={startClass}>▶ Start class</button>
+              <button className="start" onClick={startClass}><PixelSprite sprite={playIcon} scale={2} className="tico" /> Start class</button>
             ) : (
-              <button className="end" onClick={endClass}>■ End class</button>
+              <button className="end" onClick={endClass}><PixelSprite sprite={stopIcon} scale={2} className="tico" /> End class</button>
             )}
             <button onClick={toggleMute} className={muted ? 'on' : ''} title="Mute / unmute the tutor's voice">
-              {muted ? '🔇 Muted' : '🔊 Voice on'}
+              {muted ? <><PixelSprite sprite={muteIcon} scale={2} className="tico" /> Muted</> : <><PixelSprite sprite={speakerIcon} scale={2} className="tico" /> Voice on</>}
             </button>
             <button
               onClick={() => {
@@ -306,9 +307,9 @@ function Tutor({ course }: { course: CourseId }) {
               disabled={!inCall || rapid}
               title={inCall ? 'A 60-second quiz round' : 'Start the class first'}
             >
-              ⚡ Rapid Fire
+              <PixelSprite sprite={boltIcon} scale={2} className="tico" /> Rapid Fire
             </button>
-            <button onClick={saveLesson} disabled={busy || !visible.length}>📝 Save lesson to Knowledge Map</button>
+            <button onClick={saveLesson} disabled={busy || !visible.length}><PixelSprite sprite={scrollIcon} scale={2} className="tico" /> Save lesson to Knowledge Map</button>
           </div>
           {saveMsg && <p className="save-msg">{saveMsg}</p>}
 
@@ -329,7 +330,7 @@ function Tutor({ course }: { course: CourseId }) {
                     ))}
                   </ul>
                   <Link className="btn" to={`/play/${course}?focus=${encodeURIComponent(focusIds)}`}>
-                    ⚔ Train these in the arena
+                    <PixelSprite sprite={swordIcon} scale={2} className="tico" /> Train these in the arena
                   </Link>
                 </>
               ) : (
@@ -350,7 +351,7 @@ function Tutor({ course }: { course: CourseId }) {
                   Press <b>Start class</b> to call {TUTOR_NAME}.
                 </p>
                 <p className="dim">
-                  Talk with the 🎤 button ({sttLang}) or type. {course === 'ja' ? 'Try answering in Japanese!' : 'Ask anything about AI.'}
+                  Talk with the <PixelSprite sprite={micIcon} scale={2} className="tico" /> button ({sttLang}) or type. {course === 'ja' ? 'Try answering in Japanese!' : 'Ask anything about AI.'}
                 </p>
               </div>
             )}
@@ -361,8 +362,8 @@ function Tutor({ course }: { course: CourseId }) {
                   {l.role === 'assistant' ? <ReactMarkdown>{l.content}</ReactMarkdown> : l.content}
                 </div>
                 {l.role === 'assistant' && (
-                  <button className="replay" title="Replay" onClick={() => say(l.content)}>
-                    🔁
+                  <button className="replay" title="Replay" aria-label="Replay" onClick={() => say(l.content)}>
+                    <PixelSprite sprite={replayIcon} scale={2} className="tico" />
                   </button>
                 )}
               </div>
@@ -392,8 +393,8 @@ function Tutor({ course }: { course: CourseId }) {
           >
             {sttSupported() && (
               <>
-                <button type="button" className={`mic ${listening ? 'on' : ''}`} onClick={mic} title="Speak">
-                  {listening ? '⏺' : '🎤'}
+                <button type="button" className={`mic ${listening ? 'on' : ''}`} onClick={mic} title="Speak" aria-label="Speak">
+                  <PixelSprite sprite={listening ? recordIcon : micIcon} scale={2} className="tico" />
                 </button>
                 <button
                   type="button"

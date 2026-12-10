@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PixelBackdrop, PixelSprite, mascotSprite, muteIcon, type Sprite } from '../art'
 import { TUTOR_NAME } from './prompt'
 
 export type AnamState = { status: 'checking' } | { status: 'off' } | { status: 'on'; sessionToken: string }
@@ -67,92 +68,61 @@ export default function AvatarStage({ speaking, listening, inCall, muted, anam, 
       )}
       {!(anamOn && streamReady) && <OatoSensei speaking={speaking} listening={listening} course={course} asleep={!inCall} />}
       <div className="stage-label">
-        <span className={`dot ${inCall ? 'live' : ''}`} /> {TUTOR_NAME}
+        <span className={`dot ${inCall ? 'live' : ''}`} /> <b>{TUTOR_NAME}</b>
         {inCall ? (speaking ? ' · speaking' : listening ? ' · listening' : '') : ' · offline'}
-        {muted && <span className="muted-tag">🔇 TTS off</span>}
+        {muted && <span className="muted-tag"><PixelSprite sprite={muteIcon} scale={2} className="tico" /> TTS off</span>}
       </div>
     </div>
   )
 }
 
-/** Code-drawn tutor: a round oat-bun sensei with a little hat; mouth animates while speaking. */
+// ---------------------------------------------------------------- pixel Oato-sensei
+
+const SPRITE_SCALE = 6
+const mascotFrames = mascotSprite.frames ?? [mascotSprite.rows]
+
+/** Same rows with an open mouth (rows 25-27, under the moustache): frame 2 of the talking loop. */
+function openMouth(rows: string[]): string[] {
+  const out = rows.map((r) => [...r])
+  const px: Array<[number, number, string]> = [
+    [14, 25, 'k'], [15, 25, 'k'], [16, 25, 'k'], [17, 25, 'k'],
+    [14, 26, 'k'], [15, 26, 'r'], [16, 26, 'e'], [17, 26, 'k'],
+    [15, 27, 'k'], [16, 27, 'k'],
+  ]
+  for (const [x, y, c] of px) if (out[y]?.[x] !== undefined) out[y][x] = c
+  return out.map((r) => r.join(''))
+}
+
+/** Talking loop: closed / open mouth on the eyes-open frame. */
+const talkSprite: Sprite = { ...mascotSprite, rows: mascotFrames[0], frames: [mascotFrames[0], openMouth(mascotFrames[0])] }
+/** Asleep (class not started): the blink frame, held still. */
+const sleepSprite: Sprite = { ...mascotSprite, rows: mascotFrames[mascotFrames.length - 1], frames: undefined }
+
+/** Pixel tutor on a classroom stage: idles (bob + blink), talks with a 2-frame mouth, sleeps before class. */
 function OatoSensei({ speaking, listening, course, asleep }: { speaking: boolean; listening: boolean; course: 'ja' | 'ai'; asleep: boolean }) {
+  const sprite = asleep ? sleepSprite : speaking ? talkSprite : mascotSprite
   return (
-    <svg className="oato" viewBox="0 0 200 200" role="img" aria-label={`${TUTOR_NAME} avatar`}>
-      <defs>
-        <radialGradient id="oatoBody" cx="45%" cy="38%" r="65%">
-          <stop offset="0%" stopColor="#ffe2a8" />
-          <stop offset="70%" stopColor="#f5b14c" />
-          <stop offset="100%" stopColor="#c9812a" />
-        </radialGradient>
-      </defs>
-      <ellipse cx="100" cy="182" rx="58" ry="8" fill="#0006" />
-      <g className="oato-body">
-        <ellipse cx="100" cy="112" rx="70" ry="64" fill="url(#oatoBody)" />
-        {/* oat flakes */}
-        <ellipse cx="60" cy="80" rx="6" ry="3" fill="#fff5dc" opacity=".6" transform="rotate(-25 60 80)" />
-        <ellipse cx="142" cy="140" rx="5" ry="2.5" fill="#fff5dc" opacity=".5" transform="rotate(20 142 140)" />
-        <ellipse cx="135" cy="74" rx="4" ry="2" fill="#fff5dc" opacity=".5" />
-        {/* hat: graduation cap for AI, hachimaki headband for Japanese */}
-        {course === 'ai' ? (
-          <g>
-            <polygon points="100,28 160,48 100,66 40,48" fill="#2b2540" />
-            <rect x="80" y="52" width="40" height="14" fill="#2b2540" />
-            <line x1="156" y1="49" x2="160" y2="78" stroke="#8fe3b0" strokeWidth="3" />
-            <circle cx="160" cy="80" r="4" fill="#8fe3b0" />
-          </g>
-        ) : (
-          <g>
-            <path d="M36 82 Q100 58 164 82 L164 94 Q100 70 36 94 Z" fill="#fff" />
-            <circle cx="100" cy="76" r="8" fill="#e0403c" />
-            <path d="M164 86 l18 -8 l-4 12 z" fill="#fff" />
-          </g>
-        )}
-        {/* glasses */}
-        <g stroke="#3a2f52" strokeWidth="3" fill="#ffffff22">
-          <circle cx="76" cy="110" r="15" />
-          <circle cx="124" cy="110" r="15" />
-          <line x1="91" y1="110" x2="109" y2="110" />
-        </g>
-        {/* eyes */}
-        {asleep ? (
-          <g stroke="#2b2238" strokeWidth="3" fill="none" strokeLinecap="round">
-            <path d="M68 112 q8 5 16 0" />
-            <path d="M116 112 q8 5 16 0" />
-          </g>
-        ) : (
-          <g className="oato-eyes" fill="#2b2238">
-            <ellipse cx="76" cy="110" rx="5" ry="6" />
-            <ellipse cx="124" cy="110" rx="5" ry="6" />
-            <circle cx="78" cy="108" r="1.6" fill="#fff" />
-            <circle cx="126" cy="108" r="1.6" fill="#fff" />
-          </g>
-        )}
-        {/* cheeks */}
-        <ellipse cx="58" cy="132" rx="9" ry="5" fill="#ff8a7a" opacity=".55" />
-        <ellipse cx="142" cy="132" rx="9" ry="5" fill="#ff8a7a" opacity=".55" />
-        {/* mouth */}
-        <g transform="translate(100 140)">
-          {speaking ? (
-            <ellipse className="oato-mouth talking" cx="0" cy="0" rx="10" ry="7" fill="#5a1f2b" />
-          ) : (
-            <path d="M-10 -2 q10 9 20 0" stroke="#5a1f2b" strokeWidth="3.5" fill="none" strokeLinecap="round" />
-          )}
-        </g>
-        {/* mustache: sensei vibes */}
-        <path d="M84 128 q8 -6 16 0 q8 -6 16 0 q-8 4 -16 0 q-8 4 -16 0z" fill="#8a5a1e" />
-      </g>
+    <div className={`px-classroom course-${course}`} role="img" aria-label={`${TUTOR_NAME} avatar${speaking ? ', speaking' : listening ? ', listening' : asleep ? ', asleep' : ''}`}>
+      <PixelBackdrop course={course} variant="menu" seed={course === 'ja' ? 11 : 13} />
+      <div className="px-classroom-floor" aria-hidden />
+      <div className="px-desk" aria-hidden>
+        <span className="px-desk-top" />
+      </div>
+      <div className="px-sensei">
+        <PixelSprite key={speaking ? 'talk' : asleep ? 'sleep' : 'idle'} sprite={sprite} scale={SPRITE_SCALE} frameMs={speaking ? 160 : 520} />
+      </div>
       {listening && (
-        <g className="oato-listen">
-          <path d="M172 92 q8 10 0 20" stroke="#8fe3b0" strokeWidth="3" fill="none" />
-          <path d="M180 86 q12 16 0 32" stroke="#8fe3b0" strokeWidth="3" fill="none" />
-        </g>
+        <span className="px-listen" aria-hidden>
+          <i />
+          <i />
+          <i />
+        </span>
       )}
       {asleep && (
-        <text x="150" y="50" fill="#cfc6e6" fontSize="18" className="oato-zzz">
-          z z
-        </text>
+        <span className="px-zzz" aria-hidden>
+          Z<small>z</small>
+        </span>
       )}
-    </svg>
+    </div>
   )
 }

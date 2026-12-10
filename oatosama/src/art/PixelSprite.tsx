@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { spriteFrames, spriteToDataUrl, type Sprite } from './pixel'
 import { useReducedMotion } from './useReducedMotion'
+import './art.css'
 
 export interface PixelSpriteProps {
   sprite: Sprite

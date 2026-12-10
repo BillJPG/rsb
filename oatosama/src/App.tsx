@@ -4,6 +4,8 @@ import Home from './pages/Home'
 import GamePage from './game/GamePage'
 import TutorPage from './tutor/TutorPage'
 import { useStore } from './store/useStore'
+import { PixelSprite, mascotSprite, starIcon } from './art'
+import './pages/chrome.css'
 
 // The force-graph bundle is large; load it only when the map is opened.
 const GraphPage = lazy(() => import('./graph/GraphPage'))
@@ -24,17 +26,22 @@ export default function App() {
   const course = useStore((s) => s.lastCourse)
   return (
     <div className="app">
-      <nav className="topnav">
-        <NavLink to="/" className="brand">
-          Oatosama
+      <nav className="topnav px-nav" aria-label="Main">
+        <NavLink to="/" className="brand" end>
+          <PixelSprite sprite={mascotSprite} scale={1} animate={false} />
+          <span>OATOSAMA</span>
         </NavLink>
-        <NavLink to={`/play/${course}`}>Play</NavLink>
-        <NavLink to={`/tutor/${course}`}>AI Class</NavLink>
-        <NavLink to="/graph">Knowledge Map</NavLink>
-        <span className="nav-course" title="Current course (switch on Home)">
+        <NavLink to={`/play/${course}`} className="px-navlink">Play</NavLink>
+        <NavLink to={`/tutor/${course}`} className="px-navlink">AI Class</NavLink>
+        <NavLink to="/graph" className="px-navlink">
+          <span className="nl-long">Knowledge </span>Map
+        </NavLink>
+        <span className={`nav-course course-${course}`} title="Current course (switch on Home)">
           {course === 'ja' ? '日本語' : 'AI'}
         </span>
-        <span className="xp">✦ {xp} XP</span>
+        <span className="xp" aria-label={`${xp} XP`}>
+          <PixelSprite sprite={starIcon} scale={2} /> {xp}<span className="xp-unit"> XP</span>
+        </span>
       </nav>
       <main>
         <Suspense fallback={<p className="muted">Loading…</p>}>
@@ -55,7 +62,8 @@ export default function App() {
 
 function NotFound() {
   return (
-    <section style={{ padding: '3rem 1rem', textAlign: 'center' }}>
+    <section className="px-panel px-notfound">
+      <PixelSprite sprite={mascotSprite} scale={4} />
       <h2>Nothing here</h2>
       <p className="muted">This path leads nowhere in the market.</p>
       <p>

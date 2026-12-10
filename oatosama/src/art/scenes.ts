@@ -113,7 +113,13 @@ class Px {
 
 interface Lantern { x: number; y: number; big: boolean; phase: number }
 
-function jaLanterns(w: number, h: number, portrait: boolean): Lantern[] {
+/** Scene-x bands (of the 320-wide battle scene) where the fighters stand: the low lantern string skips them, so sprites get a quiet background. */
+const FIGHTER_BANDS: Array<[number, number]> = [
+  [48, 100],
+  [236, 292],
+]
+
+function jaLanterns(w: number, h: number, portrait: boolean, battle = false): Lantern[] {
   const out: Lantern[] = []
   if (portrait) {
     const f = (x: number) => Math.round(4 + 6 * 4 * (x / w) * (1 - x / w))
@@ -126,6 +132,7 @@ function jaLanterns(w: number, h: number, portrait: boolean): Lantern[] {
   ]
   rows.forEach((r, ri) => {
     for (let x = r.off; x < w; x += r.step) {
+      if (battle && ri === 1 && FIGHTER_BANDS.some(([a, b]) => x >= a && x <= b)) continue
       const u = x / w
       const y = Math.round(r.y0 + (r.y1 - r.y0) * u + r.s * 4 * u * (1 - u))
       out.push({ x, y: y + 2, big: ri === 1, phase: x * 0.37 + ri })
@@ -204,6 +211,9 @@ function jaStatic(px: Px, variant: BackdropVariant, seed: number) {
     for (let k = 0; k < 4; k++) if (R() < 0.6) px.r(x + 5 + Math.floor(R() * (bw - 12)), top + 4 + Math.floor(R() * (bh - 8)), 2, 2, R() < 0.5 ? PAL.amb1 : PAL.amb0)
     x += bw + 4
   }
+  // back alley behind the stalls
+  px.r(0, 122, w, 22, PAL.ink1)
+  px.dith(0, 122, w, 6, null, PAL.plum, 0.25)
   // pagoda
   const pg = 52
   for (let t = 0; t < 4; t++) {
@@ -222,8 +232,7 @@ function jaStatic(px: Px, variant: BackdropVariant, seed: number) {
     const sw = si === 1 ? 80 : 98
     const top = 102
     // glow behind the counter
-    px.r(sx + 4, top + 8, sw - 8, 30, PAL.amb0)
-    px.dith(sx + 4, top + 8, sw - 8, 30, null, PAL.amb1, 0.28)
+    px.vgrad(sx + 4, top + 2, sw - 8, 28, [PAL.red0, PAL.amb0, PAL.amb0, PAL.amb1])
     // posts
     px.r(sx + 2, top, 3, 44, PAL.oat0)
     px.r(sx + sw - 5, top, 3, 44, PAL.oat0)
@@ -272,7 +281,7 @@ function jaStatic(px: Px, variant: BackdropVariant, seed: number) {
 }
 
 function jaDynamic(px: Px, variant: BackdropVariant, t: number) {
-  const lanterns = jaLanterns(px.w, px.h, variant === 'portrait')
+  const lanterns = jaLanterns(px.w, px.h, variant === 'portrait', variant === 'battle')
   for (const l of lanterns) {
     const flick = 0.5 + 0.5 * Math.sin(t / 260 + l.phase) * Math.sin(t / 610 + l.phase * 2)
     const r = l.big ? 9 : 6
@@ -281,7 +290,7 @@ function jaDynamic(px: Px, variant: BackdropVariant, t: number) {
       for (let y = cy - r; y <= cy + r; y++)
         for (let x = l.x - r; x <= l.x + r; x++) {
           const d = Math.hypot(x - l.x, y - cy)
-          if (d < r && d > 2 && bayer(x, y) < (1 - d / r) * (0.35 + flick * 0.25)) px.p(x, y, PAL.amb0)
+          if (d < r && d > 2 && bayer(x, y) < (1 - d / r) * (0.2 + flick * 0.2)) px.p(x, y, PAL.amb0)
         }
     }
     paintLantern(px, l)
@@ -433,7 +442,7 @@ function vignette(px: Px, col: string) {
     for (let x = 0; x < w; x++) {
       const nx = (x - w / 2) / (w / 2)
       const ny = (y - h / 2) / (h / 2)
-      const d = Math.max(0, Math.hypot(nx, ny * 0.9) - 0.72)
+      const d = Math.max(0, Math.hypot(nx, ny * 0.9) - 0.85)
       if (d > 0 && bayer(x, y) < d * 1.6) px.p(x, y, col)
     }
 }

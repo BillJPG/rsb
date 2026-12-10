@@ -6,7 +6,6 @@ import { chat } from '../lib/api'
 import type { CourseId, KnowledgeNode, NodeKind } from '../types'
 import {
   COURSE_LABEL,
-  KIND_COLOR,
   WIKI_HREF,
   buildTree,
   findByTitle,
@@ -166,7 +165,7 @@ export default function NodePanel({ node, edges, onSelect, onClose }: Props) {
   return (
     <aside className="kg-panel" aria-label="Node editor">
       <div className="kg-panel-head">
-        <span className="kg-dot" style={{ background: KIND_COLOR[node.kind] }} />
+        <span className={`kg-dot kg-dot--${node.kind}`} />
         <select value={node.kind} onChange={(e) => patch({ kind: e.target.value as NodeKind })} aria-label="Kind">
           {KINDS.map((k) => (
             <option key={k} value={k}>
@@ -286,7 +285,7 @@ export default function NodePanel({ node, edges, onSelect, onClose }: Props) {
         <ul className="kg-conns">
           {connected.map((c) => (
             <li key={c.id}>
-              <span className="kg-dot" style={{ background: KIND_COLOR[nodes[c.id].kind] }} />
+              <span className={`kg-dot kg-dot--${nodes[c.id].kind}`} />
               <button className="kg-linkbtn" onClick={() => onSelect(c.id)}>
                 {nodes[c.id].title}
               </button>
@@ -363,7 +362,7 @@ function MindMapOutline({ root, onSelect }: { root: KnowledgeNode; onSelect: (id
           const sibIdx = it.parentId ? siblingsOf(it).findIndex((x) => x.node.id === it.node.id) : -1
           return (
             <li key={it.node.id} style={{ paddingLeft: `${it.depth * 14}px` }}>
-              <span className="kg-dot" style={{ background: KIND_COLOR[it.node.kind] }} />
+              <span className={`kg-dot kg-dot--${it.node.kind}`} />
               {it.depth === 0 ? (
                 <strong className="kg-outline-root">{it.node.title}</strong>
               ) : (

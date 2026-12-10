@@ -1,0 +1,113 @@
+/* Pixel art components (PixelCard, PixelBackdrop, PixelSprite). Tokens live in src/styles.css (--px-*). */
+
+.px-sprite { image-rendering: pixelated; image-rendering: crisp-edges; display: inline-block; vertical-align: middle; flex: none; }
+.px-backdrop { image-rendering: pixelated; display: block; }
+.px-backdrop-fill { position: absolute; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
+.px-backdrop-fill > canvas {
+  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+  image-rendering: pixelated; display: block;
+}
+
+/* ---------------------------------------------------------------- PixelCard */
+.pxc {
+  --pxc-accent: var(--px-amb1);
+  --pxc-accent-dark: var(--px-red1);
+  --pxc-edge: var(--px-ink4);
+  position: relative;
+  width: 172px;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px;
+  background: var(--px-ink2);
+  border: 4px solid var(--px-ink0);
+  box-shadow:
+    inset 2px 2px 0 var(--pxc-edge),
+    inset -2px -2px 0 var(--px-ink1),
+    4px 4px 0 var(--px-ink0);
+  color: var(--px-paper);
+  font-family: var(--px-font);
+  text-align: left;
+  transition: transform 80ms steps(2);
+}
+.pxc--ai { --pxc-accent: var(--px-tea2); --pxc-accent-dark: var(--px-tea1); }
+
+.pxc-top { display: grid; grid-template-columns: 30px 1fr 30px; gap: 4px; align-items: stretch; }
+.pxc-cost {
+  display: grid; place-items: center;
+  width: 30px; height: 30px;
+  background: var(--pxc-accent-dark);
+  border: 3px solid var(--px-ink0);
+  box-shadow: inset 2px 2px 0 var(--pxc-accent);
+  font-family: var(--px-font-num); font-size: 14px; line-height: 1;
+  color: var(--px-bone); text-shadow: 2px 2px 0 var(--px-ink0);
+}
+.pxc-kindname {
+  display: grid; place-items: center;
+  background: var(--pxc-accent-dark);
+  border: 2px solid var(--px-ink0);
+  box-shadow: inset 0 2px 0 var(--pxc-accent), inset 0 -2px 0 var(--px-ink1);
+  font-size: 14px; line-height: 1;
+  color: var(--px-bone); text-shadow: 1px 1px 0 var(--px-ink0);
+}
+/* Name banner. Holds the sealed-spell gloss (masked meaning), up to 3 lines. */
+.pxc-banner {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  min-height: 52px; padding: 3px 6px;
+  background: var(--px-ink1);
+  border: 2px solid var(--px-ink0);
+  box-shadow: inset 0 2px 0 var(--px-ink3), 0 -2px 0 var(--pxc-accent-dark);
+  font-size: 14px; line-height: 15px; text-align: center; color: var(--px-bone);
+  overflow-wrap: anywhere;
+}
+.pxc-kind {
+  display: grid; place-items: center;
+  width: 30px; height: 30px;
+  background: var(--px-ink1);
+  border: 3px solid var(--px-ink0);
+  box-shadow: inset 2px 2px 0 var(--px-ink3);
+}
+
+.pxc-portrait {
+  position: relative; align-self: center;
+  width: 150px; height: 126px; /* 48x40 scene at x3 + 3px frame */
+  border: 3px solid var(--px-ink0);
+  box-shadow: 0 0 0 2px var(--pxc-edge);
+  overflow: hidden;
+  background: var(--px-ink1);
+}
+.pxc-portrait > .px-backdrop { position: absolute; left: 0; top: 0; }
+.pxc-figure { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); }
+
+.pxc-sub { font-size: 13px; line-height: 15px; color: var(--px-fog); text-align: center; }
+
+.pxc-stats {
+  display: grid; gap: 4px;
+  padding: 4px;
+  background: var(--px-ink1);
+  border: 2px solid var(--px-ink0);
+}
+.pxc-stat { display: grid; grid-template-columns: 18px 22px 1fr; gap: 4px; align-items: center; }
+.pxc-stat b { font-family: var(--px-font-num); font-weight: normal; font-size: 12px; color: var(--px-bone); text-align: right; text-shadow: 2px 2px 0 var(--px-ink0); }
+.pxc-stat .px-bar { height: 12px; }
+.pxc-extra { font-size: 13px; }
+
+/* states */
+.pxc.is-selected {
+  transform: translateY(-8px);
+  --pxc-edge: var(--pxc-accent);
+  box-shadow:
+    inset 2px 2px 0 var(--pxc-accent),
+    inset -2px -2px 0 var(--px-ink1),
+    0 0 0 3px var(--pxc-accent),
+    6px 8px 0 var(--px-ink0);
+}
+.pxc.is-disabled { filter: grayscale(.75) brightness(.7); }
+.pxc.is-lit { --pxc-edge: var(--px-amb2); animation: pxc-lit 1s steps(2) infinite; }
+.pxc--ai.is-lit { --pxc-edge: var(--px-tea3); }
+@keyframes pxc-lit {
+  0% { box-shadow: inset 2px 2px 0 var(--pxc-edge), inset -2px -2px 0 var(--px-ink1), 0 0 0 3px var(--pxc-accent), 4px 4px 0 var(--px-ink0); }
+  50% { box-shadow: inset 2px 2px 0 var(--pxc-edge), inset -2px -2px 0 var(--px-ink1), 0 0 0 3px var(--px-ink0), 4px 4px 0 var(--px-ink0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pxc { transition: none; }
+  .pxc.is-lit { animation: none; box-shadow: inset 2px 2px 0 var(--pxc-edge), inset -2px -2px 0 var(--px-ink1), 0 0 0 3px var(--pxc-accent), 4px 4px 0 var(--px-ink0); }
+}

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { paintSceneDynamic, paintSceneStatic, SCENE_SIZE, type BackdropVariant, type SceneCourse } from './scenes'
 import { useReducedMotion } from './useReducedMotion'
+import './art.css'
 
 export interface PixelBackdropProps {
   course: SceneCourse
