@@ -51,17 +51,21 @@ export const starIcon: Sprite = {
   ],
 }
 
-function buildLink(): Sprite {
-  const ringA = ['.kkkk.', 'kQqqqk', 'kqkkTk', 'kqk.Tk', 'kqTTtk', '.kkkk.']
-  const ringB = ['.kkkk.', 'kwppfk', 'kpkkjk', 'kpk.jk', 'kfjjik', '.kkkk.']
-  const g = new Grid(9, 9)
-  g.stamp(3, 3, ringB)
-  g.stamp(0, 0, ringA)
-  // interlock: ring B passes over ring A at one crossing
-  g.set(4, 3, 'p').set(3, 4, 'p').set(5, 4, 'k').set(4, 5, 'k')
-  return toSprite(STD, g)
+/** Combo: two interlocked chain links (teal over paper). */
+export const linkIcon: Sprite = {
+  w: 9, h: 9, palette: STD,
+  rows: [
+    '.kkkk....',
+    'kQqqTk...',
+    'kqkkqk...',
+    'kqk.kkkk.',
+    'kqTkkpwpk',
+    '.kkqkkkfk',
+    '...kpk.fk',
+    '...kfjjfk',
+    '....kkkk.',
+  ],
 }
-export const linkIcon: Sprite = buildLink()
 
 export const heartIcon: Sprite = {
   w: 9, h: 8, palette: STD,
@@ -97,15 +101,21 @@ export const skullIcon: Sprite = {
   ],
 }
 
-function buildOrb(): Sprite {
-  const g = new Grid(9, 9)
-  g.ball(4.5, 4.5, 3.6, 3.6, R.amber)
-  g.set(3, 3, 'w').set(2, 4, 'y')
-  g.outline('k')
-  return toSprite(STD, g)
-}
 /** Energy orb (card cost, energy pips). */
-export const orbIcon: Sprite = buildOrb()
+export const orbIcon: Sprite = {
+  w: 9, h: 9, palette: STD,
+  rows: [
+    '..kkkkk..',
+    '.kyywyAk.',
+    'kyywwyAAk',
+    'kyyyyAAak',
+    'kyyyAAAak',
+    'kAyAAAaak',
+    'kAAAAaaak',
+    '.kAAaaak.',
+    '..kkkkk..',
+  ],
+}
 
 export type CardIconKind = 'attack' | 'guard' | 'skill' | 'combo'
 export const cardIcons: Record<CardIconKind, Sprite> = {
@@ -142,7 +152,7 @@ function buildOato(frame: 0 | 1): Grid {
       const v = g.get(x, y)
       const wave = Math.round(Math.sin(x * 0.9) * 0.8)
       if (y + wave > 12 + b) continue
-      g.set(x, y, v === 'o' ? 'a' : v === 'O' ? 'o' : v === 'c' ? 'O' : v === 'w' ? 'c' : v)
+      g.set(x, y, v === 'o' ? 'a' : v === 'O' ? 'o' : v === 'c' ? 'A' : v === 'w' ? 'y' : v)
     }
   // rolled-oat flakes on the crust
   g.dots('c', [[10, 10 + b], [11, 10 + b], [17, 9 + b], [18, 9 + b], [22, 11 + b], [14, 12 + b], [24, 13 + b]])
@@ -166,12 +176,12 @@ function buildOato(frame: 0 | 1): Grid {
     g.hline(10, 13, ey + 1, 'k').hline(19, 22, ey + 1, 'k') // blink
   }
   // nose, moustache, smile, blush
-  g.dots('a', [[15, ey + 4], [16, ey + 4]])
-  g.hline(13, 18, ey + 5, 'n')
-  g.hline(11, 14, ey + 6, 'n').hline(17, 20, ey + 6, 'n')
-  g.dots('n', [[10, ey + 5], [21, ey + 5]])
-  g.dots('i', [[14, ey + 5], [17, ey + 5]])
-  g.dots('r', [[15, ey + 7], [16, ey + 7]])
+  g.dots('o', [[15, ey + 3], [16, ey + 3]])
+  g.hline(12, 19, ey + 4, 'n')
+  g.hline(10, 14, ey + 5, 'n').hline(17, 21, ey + 5, 'n')
+  g.dots('n', [[9, ey + 4], [22, ey + 4]])
+  g.dots('i', [[13, ey + 4], [18, ey + 4]])
+  g.dots('r', [[15, ey + 6], [16, ey + 6]])
   g.dots('e', [[6, ey + 4], [7, ey + 4], [24, ey + 4], [25, ey + 4]])
   g.outline('k')
   return g
