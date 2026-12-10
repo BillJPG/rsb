@@ -6,8 +6,8 @@
 // (validated: ≤8 tools, names ^[a-z_]{1,40}$, schema size cap) and a history that contains assistant
 // `tool_calls` and `tool` result messages. Tools are executed in the browser, never here: this route
 // only relays the model's tool calls back.
-import { guard } from './_guard'
-import { offlineReply } from '../src/lib/offline'
+import { guard } from './_guard.js'
+import { offlineReply } from '../src/lib/offline.js'
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
 const DEFAULT_MODEL = 'openai/gpt-4o-mini'

@@ -5,7 +5,7 @@
 // TODO(owner): verify against Anam docs (https://docs.anam.ai) — the URL, request body and response
 // field below are isolated here on purpose and were NOT checked against the current API.
 
-import { guard } from './_guard'
+import { guard } from './_guard.js'
 
 /** Each token is a paid session: allow a couple per minute per IP. */
 const LIMIT = { burst: 3, perMinute: 2 }
