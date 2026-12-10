@@ -220,6 +220,16 @@ describe('casting is recall, not copy-typing', () => {
     expect(ja.filter((c) => incantation(c).line).length / ja.length).toBeGreaterThan(0.75)
     expect(incantation(cardOf(buildContent('ja', decks.ja, 'N3'), 'ja-n3-rashii')).line).toBe('山田さんは来月結婚する＿＿＿。')
   })
+  it('every card has a gappable example sentence (the cast bar never falls back to the masked meaning)', () => {
+    for (const c of all) {
+      expect(c.example, `${c.id} has no example`).toBeTruthy()
+      const { line } = incantation(c)
+      expect(line, `${c.id}: example "${c.example}" does not contain an answer to gap`).toBeTruthy()
+      expect(line!).toContain('＿＿＿')
+      // something besides the blank is left to read
+      expect(line!.replace(/＿＿＿/g, '').replace(/[\s\p{P}]/gu, '').length, `${c.id} gap leaves no context`).toBeGreaterThan(3)
+    }
+  })
   it('fizzle text speaks in game terms', () => {
     const s0 = startRun(ai, { seed: 3 })
     const bad = playCard(ai, s0, s0.hand[0].uid, 'zzzz', 9000)

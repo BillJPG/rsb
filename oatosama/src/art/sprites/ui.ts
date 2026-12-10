@@ -1,5 +1,5 @@
 // Small UI glyphs (9x9, STD palette) that replace OS emoji in buttons: speaker, mute, bolt, scroll, mic, replay,
-// play, stop, record, flame. 1px ink outline, same look as the card icons in common.ts.
+// play, stop, record, flame, check, cross. 1px ink outline, same look as the card icons in common.ts.
 import { STD } from '../chars'
 import type { Sprite } from '../pixel'
 
@@ -123,4 +123,30 @@ export const flameIcon = icon([
   'kRyywwyek',
   '.kRyyyRk.',
   '..kkkkk..',
+])
+
+/** Right answer (Rapid Fire results): a 2px green tick. */
+export const checkIcon = icon([
+  '.........',
+  '......kkk',
+  '.....kgQk',
+  'kkk.kggk.',
+  'kQgkggk..',
+  '.kgggk...',
+  '..kgk....',
+  '...k.....',
+  '.........',
+])
+
+/** Wrong answer (Rapid Fire results): a red cross. */
+export const crossIcon = icon([
+  'kk.....kk',
+  'kek...kek',
+  '.kek.kek.',
+  '..kekek..',
+  '...kek...',
+  '..kekek..',
+  '.kek.kek.',
+  'kek...kek',
+  'kk.....kk',
 ])

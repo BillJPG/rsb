@@ -213,6 +213,9 @@
 .rapid-results .good { color: var(--px-grn1); }
 .rapid-results .bad { color: var(--px-red2); }
 .rapid-results b { color: var(--px-bone); font-weight: normal; }
+.tutor .rapid-results .rapid-mark { margin-right: 6px; vertical-align: -4px; }
+/* visually hidden, still read by screen readers ("correct: …" / "wrong: …") */
+.rapid-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 .tutor-missing { padding: 48px 16px; text-align: center; color: var(--px-fog); }
 
 @media (prefers-reduced-motion: reduce) {

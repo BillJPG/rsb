@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CourseId } from '../../types'
 import { cardById, decks } from '../../content'
 import { acceptedAnswers, cardOf, chooseReward, endTurn, playCard, type Content, type GameState } from '../engine'
-import { refundFizzle, startTutorial, TUTORIAL_CARDS, TUTORIAL_ENEMIES, TUTORIAL_HANDS, tutorialCardIds, tutorialSteps } from '../tutorial'
+import { refundFizzle, startTutorial, TUTORIAL_CARDS, TUTORIAL_ENEMIES, TUTORIAL_HANDS, tutorialCardIds, tutorialLevelNote, tutorialSteps } from '../tutorial'
 import { migrateState, STORE_VERSION } from '../../store/useStore'
 
 const uidOf = (s: GameState, cardId: string) => {
@@ -135,6 +135,14 @@ describe('the scripted fight', () => {
     expect(a.states.finish.rewards).toEqual(b.states.finish.rewards)
     const next = chooseReward(a.content, a.states.finish, a.states.finish.rewards[0].cardId)
     expect(next.phase).toBe('fight')
+  })
+})
+
+describe('level note', () => {
+  it('tells an N2 learner the tutorial uses N3 basics, and says nothing otherwise', () => {
+    expect(tutorialLevelNote('ja', 'N2')).toMatch(/N3 basics.*N2/)
+    expect(tutorialLevelNote('ja', 'N3')).toBeNull()
+    expect(tutorialLevelNote('ai', 'N2')).toBeNull()
   })
 })
 

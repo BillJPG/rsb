@@ -110,10 +110,10 @@ Only in the server environment (`api/chat.ts`). The browser never receives it. T
 The conversation, the retrieved sources, and learning data: level, weak cards with accuracy, recent runs. Not the player name unless the learner set one. Nothing is stored on our server; progress is in `localStorage`.
 
 **How do you know the prompt changes improved results?**
-Honest answer: the offline evaluation shows the V3 pipeline works (17/17) and found bugs we fixed. `npx tsx scripts/eval.ts --live` runs every case under V1, V2 and V3 with the same automatic checks (citations, abstain, refusal, ≤ 120 words, names a weak card, no above-level card) and writes a pass-rate table; [give the numbers, or say it is pending live run].
+Honest answer: the offline evaluation shows the V3 pipeline works (17/17) and found bugs we fixed. `npx tsx scripts/eval.ts --live` runs every case under V1, V2 and V3 with the same automatic checks (citations, abstain, refusal, ≤ 120 words, names a weak card, no above-level card) and writes a pass-rate table; on gpt-4o-mini, V1 passed 1/17 cases, V2 1/17, V3 10/17 on the first run. The first run showed the model rarely wrote [S#] citations (3/10), so we added one line with an example to the output format; the second run passed 15/17 with citations 8/10. Follow-up questions still miss citations.
 
 **How did you test?**
-17 scenario cases in `eval/cases.json` (grounding, personalisation, tools, abstain, injection, harmful request, JLPT level, paraphrase recall, multi-turn follow-ups), run through the real agent loop and also in vitest; 176 unit tests; a 300-run balance simulation for the game.
+17 scenario cases in `eval/cases.json` (grounding, personalisation, tools, abstain, injection, harmful request, JLPT level, paraphrase recall, multi-turn follow-ups), run through the real agent loop and also in vitest, offline 17/17 and live 15/17 (gpt-4o-mini); 178 unit tests; a 300-run balance simulation for the game.
 
 **Why is the offline mode not cheating?**
 It is clearly labelled `[offline demo]` in every answer and in the UI. It runs the same tools and retrieval, but its choices come from keyword rules, not a model. It exists so the app works without a key and so the non-LLM parts can be tested deterministically.

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import type { CourseId } from '../types'
 import { CoachLayer, rich } from '../coach/Coach'
 import { cardOf, masteredCards, type Content, type GameState } from './engine'
-import { fillStepText, type TutorialStep } from './tutorial'
+import { fillStepText, tutorialLevelNote, type TutorialStep } from './tutorial'
 
 interface Props {
   course: CourseId
@@ -21,9 +21,11 @@ interface Props {
   onSkip: () => void
   onReplay: () => void
   onStartRun: () => void
+  /** The learner's JLPT level: the practice fight always uses N3 basics, so an N2 learner is told so up front. */
+  level?: 'N3' | 'N2'
 }
 
-export default function TutorialCoach({ course, game, content, tut, step, index, total, selectedCardId, onNext, onAskSkip, onSkip, onReplay, onStartRun }: Props) {
+export default function TutorialCoach({ course, game, content, tut, step, index, total, selectedCardId, onNext, onAskSkip, onSkip, onReplay, onStartRun, level }: Props) {
   const primary = `px-btn px-btn--sm${course === 'ai' ? ' px-btn--teal' : ''}`
   const progress = `${Math.min(index + 1, total)} / ${total}`
   const skip = (
@@ -74,6 +76,7 @@ export default function TutorialCoach({ course, game, content, tut, step, index,
         }
       >
         <p>{rich(step.text)}</p>
+        {index === 0 && tutorialLevelNote(course, level) && <p className="coach-note">{tutorialLevelNote(course, level)}</p>}
       </CoachLayer>
     )
   }

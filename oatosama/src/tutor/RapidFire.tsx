@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PixelSprite, boltIcon, flameIcon, micIcon } from '../art'
+import { PixelSprite, boltIcon, checkIcon, crossIcon, flameIcon, micIcon } from '../art'
 import type { Card, CourseId, JlptLevel } from '../types'
 import { matches } from '../lib/match'
 import { acceptedAnswers } from '../game/engine'
@@ -133,7 +133,9 @@ export default function RapidFire({ course, level, sttLang, cards: chosen, onDon
         <ul className="rapid-results">
           {results.map((r, i) => (
             <li key={i} className={r.correct ? 'good' : 'bad'}>
-              {r.correct ? '✔' : '✘'} <b>{r.card.name}</b> <span className="dim">— you said “{r.answer}”</span>
+              <PixelSprite sprite={r.correct ? checkIcon : crossIcon} scale={2} className="tico rapid-mark" />
+              <span className="rapid-sr">{r.correct ? 'correct: ' : 'wrong: '}</span>
+              <b>{r.card.name}</b> <span className="dim">— you said “{r.answer}”</span>
             </li>
           ))}
         </ul>

@@ -1,7 +1,7 @@
 // Oato-sensei's coach layer: a dimmed screen with pixel-framed spotlights on the elements a step is about
 // (found by data-tutorial="name"), plus a JRPG-style dialog box with the mascot portrait.
 // The dim is visual only (pointer-events: none): the page that hosts a step decides which actions it allows.
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { PixelSprite, mascotSprite } from '../art'
 import type { CourseId } from '../types'
@@ -57,6 +57,40 @@ export function useTargetBoxes(names: string[]): Box[] {
   return boxes
 }
 
+/**
+ * Bottom edge (viewport px) of the bars tagged data-coach-avoid that sit at the top of the screen (the battle HUD:
+ * turn number + its Skip / Pause button). The dialog is kept below it so it never covers those controls.
+ */
+export function useSafeTop(): number {
+  const [top, setTop] = useState(0)
+  useEffect(() => {
+    let raf = 0
+    let prev = -1
+    const tick = () => {
+      let next = 0
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-coach-avoid]'))) {
+        const r = el.getBoundingClientRect()
+        if (r.height < 1 || r.bottom <= 0 || r.top > window.innerHeight * 0.3) continue
+        // covered by a modal (e.g. the reward screen): nothing there to protect, use the room
+        // (the coach's own dialog may sit there itself: look through it)
+        const x = Math.min(window.innerWidth - 1, Math.max(0, r.left + r.width / 2))
+        const y = Math.min(window.innerHeight - 1, Math.max(0, r.top + r.height / 2))
+        const hit = (document.elementsFromPoint?.(x, y) ?? []).find((h) => !h.closest('.coach-root'))
+        if (hit && !el.contains(hit)) continue
+        next = Math.max(next, Math.round(r.bottom))
+      }
+      if (next !== prev) {
+        prev = next
+        setTop(next)
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(raf)
+  }, [])
+  return top
+}
+
 const reduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 /** Bring the first target fully into view (only when it is not already: never nudges a fitted screen). */
@@ -101,6 +135,7 @@ export interface CoachLayerProps {
 
 export function CoachLayer({ targets, title, children, actions, course, progress, stepKey, focus = 'primary', dim = true, onEscape, className }: CoachLayerProps) {
   const boxes = useTargetBoxes(targets)
+  const safeTop = useSafeTop()
   const dialogRef = useRef<HTMLDivElement>(null)
   const [dlgH, setDlgH] = useState(160)
   const [vp, setVp] = useState(() => ({ w: typeof window !== 'undefined' ? window.innerWidth : 1280, h: typeof window !== 'undefined' ? window.innerHeight : 800 }))
@@ -152,17 +187,24 @@ export function CoachLayer({ targets, title, children, actions, course, progress
   if (vis.length > 1 && Math.max(...vis.map((b) => b.y2)) - Math.min(...vis.map((b) => b.y)) > vp.h * 0.6) vis = vis.slice(0, 1)
   let place: 'top' | 'bottom' | 'center' = 'center'
   let maxH: number | undefined
+  // never above the HUD: the "top" slot starts just under it
+  const topEdge = safeTop > 0 ? safeTop + GAP / 2 : vp.w <= 600 ? 8 : 12
   if (vis.length) {
     const top = Math.min(...vis.map((b) => b.y)) - PAD
     const bottom = Math.max(...vis.map((b) => b.y2)) + PAD
-    const above = top - GAP
+    const above = top - topEdge
     const below = vp.h - bottom - GAP
     if (below >= dlgH + GAP) place = 'bottom'
     else if (above >= dlgH + GAP) place = 'top'
     else place = below >= above ? 'bottom' : 'top'
     maxH = Math.max(120, (place === 'bottom' ? below : above) - GAP)
   }
-  const style = place === 'center' ? undefined : { maxHeight: maxH ? `${maxH}px` : undefined }
+  const style: CSSProperties | undefined =
+    place === 'center'
+      ? safeTop > 0
+        ? { top: `${Math.round(topEdge + (vp.h - topEdge) / 2)}px`, maxHeight: `${vp.h - topEdge - 12}px` }
+        : undefined
+      : { maxHeight: maxH ? `${maxH}px` : undefined, ...(place === 'top' ? { top: `${topEdge}px` } : null) }
 
   return createPortal(
     <div className={`coach-root${course ? ` course-${course}` : ''}`}>

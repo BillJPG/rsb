@@ -65,6 +65,8 @@
 .coach-text ul { margin: 4px 0; padding-left: 18px; list-style: square; }
 .coach-text li { margin: 2px 0; }
 .coach-text .coach-wait { color: var(--px-fog); font-size: 14px; }
+.coach-text .coach-note { color: var(--px-fog); font-size: 14px; border-left: 4px solid var(--px-amb2); padding-left: 8px; }
+.course-ai .coach-text .coach-note { border-left-color: var(--px-tea3); }
 .coach-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 4px; }
 .coach-actions .coach-skip { margin-left: auto; }
 .coach kbd {

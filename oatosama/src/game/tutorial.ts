@@ -76,6 +76,14 @@ export const TUTORIAL_CARDS = {
 /** XP for finishing the tutorial the first time (no stats, runs or nodes are recorded). */
 export const TUTORIAL_XP = 20
 
+/**
+ * One-line note for the tutorial intro: the practice fight is a basics tutorial built from N3 cards whatever
+ * level is picked, so an N2 learner is told their real run will be N2. null when there is nothing to say.
+ */
+export function tutorialLevelNote(course: CourseId, level?: 'N3' | 'N2'): string | null {
+  return course === 'ja' && level === 'N2' ? 'Tutorial uses N3 basics — your run will use N2.' : null
+}
+
 /** Real N3 / AI content plus the practice enemy. */
 export function tutorialContent(course: CourseId): Content {
   const base = buildContent(course, decks[course], 'N3')

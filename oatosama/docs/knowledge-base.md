@@ -91,7 +91,7 @@ The ranking cases below run in `npx vitest run src/kb` (20 tests, all passing). 
 | empty or punctuation-only query | `[]` | pass |
 | course filter `ai` | only AI and course-neutral docs | pass |
 
-Whether grounding changes the LLM's answers (fewer hallucinations, correct citations) needs live runs against OpenRouter: **pending live run**.
+Whether grounding changes the LLM's answers (fewer hallucinations, correct citations) was checked live on gpt-4o-mini (2026-12-10): with the V3 prompt no reply contained an invented citation (17/17) and citations appeared when required in 8/10 cases after the prompt refinement; see docs/PROJECT.md Section 4.
 
 ## 6. Limitations
 

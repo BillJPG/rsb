@@ -280,6 +280,7 @@
 .cast-prompt { color: var(--px-fog); font-size: 14px; }
 .cast-line { font-size: 24px; line-height: 1.35; color: var(--px-bone); text-shadow: 2px 2px 0 var(--px-ink0); }
 .cast-gloss { color: var(--px-paper); font-size: 15px; }
+.cast-meaning { color: var(--px-fog); font-size: 14px; line-height: 1.4; }
 .cast-hint { color: var(--px-tea3); font-size: 14px; }
 .crit-track { height: 12px; background: var(--px-ink1); border: 2px solid var(--px-ink0); overflow: hidden; position: relative; }
 .crit-track::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 14px, var(--px-ink1) 14px 16px); }
@@ -347,7 +348,10 @@
 .gcard--hand .pxc-portrait { width: calc(var(--hand-card-w) - 24px); height: 52px; }
 .gcard--hand .pxc-portrait > .px-backdrop { top: auto; bottom: 0; left: -6px; }
 .gcard--hand .pxc-figure { width: 45px !important; height: 45px !important; bottom: 4px; }
-.gcard--hand .pxc-banner { -webkit-line-clamp: 4; min-height: 66px; font-size: 13px; line-height: 15px; padding: 3px 4px; }
+/* 5 lines at 12px: every current gloss fits at a >=132px text width (no "…"); the clamp is only a safety net,
+   and the full text is always in the hover tip, the aria-label and the cast window */
+.gcard--hand .pxc-banner { -webkit-line-clamp: 5; min-height: 75px; font-size: 12px; line-height: 13px; padding: 3px; }
+.gcard--full .pxc-banner { -webkit-line-clamp: 6; font-size: 13px; line-height: 15px; }
 /* full sealed gloss in a pixel tooltip on hover / keyboard focus (the face may clamp a long one) */
 .gcard-tip {
   position: absolute; left: 50%; bottom: calc(100% + 10px); z-index: 30;
@@ -456,7 +460,7 @@
   .hpbar { padding: 4px 6px; gap: 4px; }
   .tray { grid-template-columns: 1fr 1fr; padding: 0 8px 12px; }
   .hand { grid-column: 1 / -1; grid-row: 1; justify-content: flex-start; overflow-x: auto; min-height: 0; padding: 18px 4px 12px; }
-  .game { --hand-card-w: 148px; }
+  .game { --hand-card-w: 156px; } /* the hand scrolls sideways; this width keeps a 5-line gloss unclipped */
   .piles { gap: 6px; }
   .tray-left, .tray-right { gap: 8px; }
   .hand .gcard + .gcard { margin-left: 6px; }
@@ -468,6 +472,20 @@
   .result-cols { grid-template-columns: 1fr; }
   .cast-row { flex-wrap: wrap; }
   .cast-row input { flex-basis: 100%; }
+  /* phones: nothing in the HUD or the tray may push past the screen edge (360–430px wide), even with a wider
+     fallback font: columns may shrink below their content, the action buttons shrink/wrap, the HUD wraps */
+  .hud { flex-wrap: wrap; row-gap: 4px; }
+  .hud-right { margin-left: auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .tray { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .tray-left, .tray-right { min-width: 0; max-width: 100%; }
+  .energy { flex-wrap: wrap; max-width: 100%; }
+  .piles { flex-wrap: wrap; }
+  .tray-right > .px-btn { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-width: 430px) {
+  /* no hardware keyboard on a phone: drop the key hints so End turn / Hint keep their width in check */
+  .tray-right kbd { display: none; }
+  .tray-right .end-turn { padding-inline: 14px; }
 }
 
 /* ---------------------------------------------------------------- reduced motion */

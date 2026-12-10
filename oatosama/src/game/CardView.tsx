@@ -47,6 +47,7 @@ export default function CardView({ card, hotkey, disabled, selected, highlight, 
       aria-disabled={disabled}
       aria-pressed={selected}
       aria-label={`${KIND_LABEL[card.kind]} spell, cost ${card.cost}, power ${card.power}: ${gloss}`}
+      title={size === 'full' ? gloss : undefined}
       style={style}
       data-tutorial={tutorialId}
     >

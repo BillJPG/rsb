@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import type { Card, CourseId } from '../types'
 import { decks } from '../content'
@@ -18,6 +18,7 @@ import {
   failedCards,
   incantation,
   intentValue,
+  maskAnswer,
   masteredCards,
   playCard,
   STAGES,
@@ -508,7 +509,7 @@ function Game({ course }: { course: CourseId }) {
       <Scene course={course} />
 
       {/* ---------------- HUD: title banner, floor path, turn, pause */}
-      <header className="hud">
+      <header className="hud" data-coach-avoid>
         <div className={`hud-title px-banner${course === 'ai' ? ' px-banner--teal' : ''}`}>{theme.title}</div>
         {tut ? (
           <div className="route tut-route">
@@ -696,6 +697,10 @@ function Game({ course }: { course: CourseId }) {
               </span>
             )}
             <span className="cast-gloss">{castSpell?.gloss}</span>
+            {/* the card face may clamp a long description: the full (masked) text is always readable here */}
+            {castSpell && !castSpell.gloss.includes(maskAnswer(selectedCard, selectedCard.meaning)) && (
+              <span className="cast-meaning">Card: {maskAnswer(selectedCard, selectedCard.meaning)}</span>
+            )}
             {hint && <span className="cast-hint">Hint: starts with “{[...(selectedCard.reading ?? selectedCard.answers[0] ?? '')][0]}…”</span>}
           </div>
           <div className="crit-track" title="Cast within 4 seconds for a quick-cast ×1.25">
@@ -854,7 +859,7 @@ function Game({ course }: { course: CourseId }) {
       )}
 
       {/* ---------------- result */}
-      {tut && tStep && game && <TutorialCoach course={course} game={game} content={content} tut={tut} step={tStep} index={tut.step} total={steps.length - 1} selectedCardId={selectedCard?.id ?? null} onNext={advanceTut} onAskSkip={askSkip} onSkip={skipTutorial} onReplay={beginTutorial} onStartRun={start} />}
+      {tut && tStep && game && <TutorialCoach course={course} game={game} content={content} tut={tut} step={tStep} index={tut.step} total={steps.length - 1} selectedCardId={selectedCard?.id ?? null} onNext={advanceTut} onAskSkip={askSkip} onSkip={skipTutorial} onReplay={beginTutorial} onStartRun={start} level={jlptLevel} />}
 
       {runEnd && <ResultScreen game={game} course={course} end={runEnd} cardName={(id) => cardOf(content, id)} onAgain={start} />}
     </div>
@@ -898,9 +903,48 @@ function Pile({ label, title, n }: { label: string; title: string; n: number }) 
 
 /** Floating numbers stack in a column above the sprite's head (newest nearest the head), never across the sprite or the name plate. */
 function Floaters({ list }: { list: Floater[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  // Keep the stack clear of what sits above the head (the HUD's TURN / Pause on desktop, the intent panel on a
+  // phone): if it would reach into one, slide it down (over the sprite), but never down onto the name plate.
+  useLayoutEffect(() => {
+    const box = ref.current
+    if (!box) return
+    const place = () => {
+      box.style.transform = ''
+      const kids = Array.from(box.children) as HTMLElement[]
+      if (!kids.length) return
+      const r = box.getBoundingClientRect()
+      const left = r.left + Math.min(...kids.map((k) => k.offsetLeft))
+      const right = r.left + Math.max(...kids.map((k) => k.offsetLeft + k.offsetWidth))
+      const top = r.top + Math.min(...kids.map((k) => k.offsetTop))
+      let clear = top
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('.hud, .intent'))) {
+        const o = el.getBoundingClientRect()
+        if (o.height < 1 || o.right <= left || o.left >= right || o.bottom <= top || o.top >= r.bottom) continue
+        clear = Math.max(clear, o.bottom + 16) // + the 12px the float-out drifts up
+      }
+      const spriteBottom = box.parentElement?.getBoundingClientRect().bottom ?? r.bottom
+      const shift = Math.max(0, Math.min(clear - top, spriteBottom - 8 - r.bottom))
+      if (shift > 0) box.style.transform = `translateY(${Math.round(shift)}px)`
+    }
+    // the fighters move when the cast window closes (sprites step back up a scale): follow the sprite box while shown
+    let raf = 0
+    let last = ''
+    const tick = () => {
+      const p = box.parentElement?.getBoundingClientRect()
+      const key = p ? `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.width)},${Math.round(p.height)},${window.innerWidth},${window.innerHeight}` : ''
+      if (key !== last) {
+        last = key
+        place()
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(raf)
+  }, [list])
   if (!list.length) return null
   return (
-    <div className="floaters" aria-hidden>
+    <div className="floaters" aria-hidden ref={ref}>
       {list.map((f) => (
         <FloatText key={f.id} f={f} />
       ))}
