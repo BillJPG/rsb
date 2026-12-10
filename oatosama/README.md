@@ -64,9 +64,14 @@ In most quiz games, knowledge only gates progress. Here it is the combat maths:
 - **Personalised prompt:** the system prompt is built from your course, JLPT level, weak cards (with their rule text) and recent runs.
 - **Teaching style:** the tutor is Socratic and keeps turns short. For Japanese it gives Japanese examples with English explanations and asks you to write sentences.
 - **Avatar and voice:** the drawn avatar talks, blinks and listens. You can speak to it with the mic and it replies with speech synthesis.
-- **Rapid Fire:** a 60-second review round over your weak cards. The tutor then gives feedback on each card you missed.
-- **Save lesson to Knowledge Map:** the LLM summarises the lesson into a note with `[[Card Name]]` wikilinks.
-- **Offline demo:** with no API key the server returns canned replies marked `[offline demo]`, so the whole flow still works.
+- **Rapid Fire:** a 60-second review round over your weak cards. When the round ends (or you quit after answering at least one card) the tutor gives feedback on each card you missed.
+- **Save lesson to Knowledge Map:** the LLM summarises the lesson into a note with `[[Card Name]]` wikilinks, marked "Written by Oato-sensei (AI)".
+- **Tool-using RAG agent (prompt V3, default):** each learner message is first matched against the knowledge base (`src/kb`), and the top hits go into the prompt as a labelled Sources block. The model may then call 5 tools that run in the browser: `search_knowledge_base`, `get_learner_profile`, `make_practice_round` (starts Rapid Fire), `add_to_focus_deck` (up to 5 cards shuffled into the next Play run's starting deck) and `save_note_to_map`. It gets at most 4 tool rounds (`src/agent/loop.ts`). Answers cite `[S1]`…; any citation that does not match a retrieved source is removed in code. When the sources don't cover a claim, the tutor says "I'm not sure — that's not in my notes". Short follow-ups ("Why?") are searched together with the previous question, and notes the tutor saved are labelled AI-written and never auto-retrieved.
+- **Transparency:** every answer is labelled "AI-generated — check sources". It shows source chips (click one for the snippet, the rule and its book or paper) and a collapsible **How I answered** trace (retrieval → tool calls → answer).
+- **Prompt versions:** the **Prompt V1 / V2 / V3** switch in the header (for demos) swaps in the initial, refined or final prompt (`src/agent/prompts.ts`, `PROMPT_HISTORY`). V1 and V2 run as they originally did, with no tools or retrieval.
+- **Offline demo:** with no API key (or in the static preview), V3 turns go to a deterministic planner (`src/agent/offlinePlanner.ts`). It picks a tool with simple intent rules, runs the real tool, and builds the answer only from retrieved hits. Answers are marked `[offline demo]`. Other turns get canned `[offline demo]` lines.
+- **Evaluation:** `npm run eval` runs 17 test cases (`eval/cases.json`: grounding, personalisation, tools, abstain, prompt injection, harmful request, JLPT level, paraphrase recall, multi-turn follow-ups) through the real agent loop and writes `eval/results-offline.md` (currently 17/17 offline). The same cases run in vitest (`src/agent/__tests__/eval.test.ts`). `npm run eval -- --live` runs them against OpenRouter once `OPENROUTER_API_KEY` is set and writes `eval/results-live.md`, plus every case under V1, V2 and V3 with the same automatic checks and a pass-rate table in `eval/prompt-comparison-live.md`. Live results: pending live run.
+- **Privacy:** the model never receives your player name unless you set one yourself (the default "Learner" is not sent). `get_learner_profile` shares only learning data: level, weak cards with accuracy, recent runs and focus. Progress stays in `localStorage`, and the API key stays on the server.
 
 ### Knowledge Map (`/graph`)
 
@@ -78,6 +83,20 @@ In most quiz games, knowledge only gates progress. Here it is the combat maths:
   - Video nodes embed YouTube or Vimeo. The embed uses youtube-nocookie and is sandboxed.
 - **Mind maps:** there is an outline editor, and "Generate with AI" turns a node into a mind map.
 - **Navigation:** search with focus, filters by course and kind, and a "Load demo map" button.
+
+## Project documentation
+
+Written for the course project (Generative AI and Applications, Option A). They map the app to the rubric and are raw material for the report and slides.
+
+| Document | Contents |
+| --- | --- |
+| [docs/PROJECT.md](docs/PROJECT.md) | Rubric map; problem definition; workflow and architecture (Mermaid); knowledge base summary; prompts V1/V2/V3 with exact text and the change log; testing; ethics; creativity; limitations; acknowledgements and AI use |
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | 8-10 minute demo with timings per rubric criterion, exact inputs (V1 to V3 toggle, test cases, injection test) and likely Q&A |
+| [docs/knowledge-base.md](docs/knowledge-base.md) | What is in the knowledge base, sources, retrieval method, retrieval tests, limitations |
+| [docs/diagrams/agent-workflow.svg](docs/diagrams/agent-workflow.svg), [docs/diagrams/system-architecture.svg](docs/diagrams/system-architecture.svg) | Standalone diagrams for slides |
+| [eval/results-offline.md](eval/results-offline.md), [eval/prompt-comparison-live.md](eval/prompt-comparison-live.md) | Generated by `npm run eval` |
+
+Anything that needs a live LLM run and has not been run is marked "pending live run" in these files.
 
 ## Setup
 
@@ -96,7 +115,9 @@ Other scripts:
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Runs vitest: engine, tutorial script, matcher, prompt builder and graph model. |
+| `npm test` | Runs vitest: engine, tutorial script, matcher, prompt builder, graph model, knowledge base and agent. |
+| `npm run eval` | Runs the tutor evaluation cases offline (add `-- --live` for OpenRouter). See [Project documentation](#project-documentation). |
+| `npm run build:preview` | Static build with no server (`dist-preview/`); the tutor runs in offline demo mode. |
 | `npm run typecheck` | Runs `tsc -b`. |
 | `npm run build` | Type-checks, then builds with Vite into `dist/`. |
 | `npm start` | Production server: serves `dist/` and `/api/*` with Express. |

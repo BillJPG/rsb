@@ -1,4 +1,6 @@
 // Canned AI replies used when no OPENROUTER_API_KEY is set (server) or in the static preview build (client).
+// These serve V1/V2 turns, stage directions and the JSON note summary. V3 learner turns are answered by the
+// deterministic tool-using planner in src/agent/offlinePlanner.ts instead (grounded, with real [S#] citations).
 // Pure: no Node or DOM APIs.
 interface Msg {
   role: 'system' | 'user' | 'assistant'
@@ -22,7 +24,7 @@ export function offlineReply(messages: Msg[], json: boolean): string {
     })
   }
   const system = messages.find((m) => m.role === 'system')?.content ?? ''
-  const ja = /teaching Japanese|JLPT/.test(system)
+  const ja = /teaching Japanese|JLPT|learn Japanese/.test(system)
   if (!lastUser) return '[offline demo] Hello! Say something and I will answer once the server has an API key.'
   // The tutor UI sends hidden "(Stage direction: ...)" turns; give them sensible canned answers.
   if (lastUser.startsWith('(Stage direction:')) {
@@ -32,10 +34,12 @@ export function offlineReply(messages: Msg[], json: boolean): string {
         ? `[offline demo] Nice effort! Quick review:\n\n${misses.map((x) => `- ${x}`).join('\n')}\n\nWe'll drill these again next round. 頑張って！`
         : '[offline demo] Perfect round! すごい！ Ready for a harder one?'
     }
-    const name = /Stage direction: (.+?) just joined/.exec(lastUser)?.[1] ?? 'there'
+    // Privacy: the tutor only knows a name the learner set themselves (otherwise "The learner").
+    const raw = /Stage direction: (.+?) just joined/.exec(lastUser)?.[1]
+    const name = raw && raw !== 'The learner' ? raw : null
     return ja
-      ? `[offline demo] こんにちは、${name}さん！ Welcome to class. Warm-up: how would you say "I can't very well skip work today" using 〜わけにはいかない?`
-      : `[offline demo] Hi ${name}! Welcome to class. Warm-up: in your own words, what does it mean for a machine to "learn"?`
+      ? `[offline demo] こんにちは${name ? `、${name}さん` : ''}！ Welcome to class. Warm-up: how would you say "I can't very well skip work today" using 〜わけにはいかない?`
+      : `[offline demo] Hi${name ? ` ${name}` : ''}! Welcome to class. Warm-up: in your own words, what does it mean for a machine to "learn"? Ask me about any card and I'll answer from my notes, with sources.`
   }
   return ja
     ? `[offline demo] いいですね！ You said: "${short}". Now try making one sentence with 〜わけにはいかない — e.g. 明日は試験だから、休むわけにはいかない。 What would you say?`

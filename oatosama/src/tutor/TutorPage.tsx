@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PixelSprite, boltIcon, micIcon, muteIcon, playIcon, recordIcon, replayIcon, scrollIcon, speakerIcon, stopIcon, swordIcon } from '../art'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { cardById } from '../content'
 import ReactMarkdown from 'react-markdown'
-import type { ChatMessage, CourseId } from '../types'
-import { chat } from '../lib/api'
+import type { Card, ChatMessage, CourseId } from '../types'
+import { chat, chatWithTools } from '../lib/api'
 import { useStore } from '../store/useStore'
 import AvatarStage, { useAnamSession } from './AvatarStage'
 import RapidFire, { type RapidResult } from './RapidFire'
-import { TUTOR_NAME, buildSystemPrompt, focusCards } from './prompt'
+import { TUTOR_NAME, focusCards } from './prompt'
+import { buildPrompt, PROMPT_HISTORY, type PromptBuildInput } from '../agent/prompts'
+import { useAgentStore, playLink, type PromptVersion } from '../agent/agentStore'
+import { buildLearnerProfile, sharedName } from '../agent/profile'
+import { runAgent } from '../agent/loop'
+import { tutorIndex } from '../agent/tutorIndex'
+import { aiNoteBody, type ToolContext } from '../agent/tools'
+import type { LabeledHit, TraceStep } from '../agent/types'
+import { SourceChips, TraceView } from './AgentMeta'
 import { listen, speak, stopSpeaking, sttSupported, ttsSupported, type Listener } from './speech'
 import CoachTips, { type Tip } from '../coach/CoachTips'
 import './tutor.css'
@@ -15,6 +24,10 @@ import './tutor.css'
 interface Line extends ChatMessage {
   hidden?: boolean // sent to the LLM but not shown (stage directions)
   offline?: boolean
+  /** V3 agent answers: cited sources and the "How I answered" trace. */
+  sources?: LabeledHit[]
+  trace?: TraceStep[]
+  version?: PromptVersion
 }
 
 const TUTOR_TIPS: Tip[] = [
@@ -24,6 +37,9 @@ const TUTOR_TIPS: Tip[] = [
 ]
 
 const HISTORY = 30 // last N lines sent to the API (server caps at 40 incl. system)
+/** V3 agent: fewer history turns, leaving room for up to 4 tool rounds within the server caps. */
+const AGENT_HISTORY = 16
+const cardName = (id: string) => cardById(id)?.name ?? id
 /** Longest line the learner can send (the server caps a whole conversation at 24k characters). */
 export const MAX_INPUT = 2000
 
@@ -67,6 +83,15 @@ function Tutor({ course }: { course: CourseId }) {
   const [rapidKey, setRapidKey] = useState(0)
   const [saveMsg, setSaveMsg] = useState<string | null>(null)
   const [offline, setOffline] = useState(false)
+  /** Cards chosen by the agent's make_practice_round tool (undefined = Rapid Fire picks). */
+  const [practiceCards, setPracticeCards] = useState<Card[] | undefined>(undefined)
+  const promptVersion = useAgentStore((s) => s.promptVersion)
+  const setPromptVersion = useAgentStore((s) => s.setPromptVersion)
+  const focusDeck = useAgentStore((s) => s.focusDeck[course])
+  const nodes = useStore((s) => s.nodes)
+  const index = useMemo(() => tutorIndex(nodes), [nodes])
+  const indexRef = useRef(index)
+  indexRef.current = index
   const anam = useAnamSession(inCall)
 
   const linesRef = useRef<Line[]>([])
@@ -120,14 +145,40 @@ function Tutor({ course }: { course: CourseId }) {
       setBusy(true)
       setError(null)
       try {
+        const st = useStore.getState()
+        const version = useAgentStore.getState().promptVersion
+        const promptInput: PromptBuildInput = { course, jlptLevel: st.jlptLevel, playerName: sharedName(st.playerName), weak: focusRef.current, runs: st.runs }
+        if (version === 'v3') {
+          // V3: tool-using RAG agent (src/agent/loop.ts).
+          const before = history.slice(0, -1)
+          // "save this" refers to the last answer that taught something (had sources), else the last answer.
+          const answers = before.filter((l) => l.role === 'assistant' && !l.hidden)
+          const prevA = [...answers].reverse().find((l) => l.sources?.length) ?? answers.at(-1)
+          const prevQ = prevA ? [...before.slice(0, before.indexOf(prevA))].reverse().find((l) => l.role === 'user' && !l.hidden) : undefined
+          const res = await runAgent({
+            userText: content,
+            history: before.slice(-AGENT_HISTORY).map(({ role, content }) => ({ role: role === 'assistant' ? 'assistant' : 'user', content })),
+            promptInput,
+            ctx: toolContext(),
+            index: indexRef.current,
+            callModel: chatWithTools,
+            previous: prevA ? { question: prevQ?.content, answer: prevA.content, sources: prevA.sources } : undefined,
+          })
+          if (g !== gen.current) return
+          setOffline(res.offline)
+          setLines((l) => [...l, { role: 'assistant', content: res.reply, offline: res.offline, sources: res.sources, trace: res.trace, version }])
+          say(res.reply)
+          return
+        }
+        // V1 / V2: plain chat, no tools or retrieval (as the tutor historically worked).
         const msgs: ChatMessage[] = [
-          { role: 'system', content: buildSystemPrompt(course, focusRef.current) },
+          { role: 'system', content: buildPrompt(version, promptInput) },
           ...history.slice(-HISTORY).map(({ role, content }) => ({ role, content })),
         ]
         const res = await chat(msgs)
         if (g !== gen.current) return // class ended or course switched meanwhile
         setOffline(res.offline)
-        setLines((l) => [...l, { role: 'assistant', content: res.reply, offline: res.offline }])
+        setLines((l) => [...l, { role: 'assistant', content: res.reply, offline: res.offline, version }])
         say(res.reply)
       } catch (e) {
         if (g !== gen.current) return
@@ -142,16 +193,47 @@ function Tutor({ course }: { course: CourseId }) {
         }
       }
     },
-    [course, say],
+    [course, say], // eslint-disable-line react-hooks/exhaustive-deps
   )
+
+  /** Local tool executors for the agent: they act on the store and this page. */
+  function toolContext(): ToolContext {
+    return {
+      course,
+      index: indexRef.current,
+      profile: () => {
+        const st = useStore.getState()
+        return buildLearnerProfile({
+          course,
+          jlptLevel: st.jlptLevel,
+          playerName: st.playerName,
+          stats: st.stats,
+          runs: st.runs,
+          focusIds: focusRef.current.map((c) => c.id),
+          focusDeck: useAgentStore.getState().focusDeck[course],
+        })
+      },
+      startPractice: (cards) => {
+        setInCall(true)
+        setPracticeCards(cards.length ? cards : undefined)
+        setRapidKey((k) => k + 1)
+        setRapid(true)
+      },
+      getFocusDeck: () => useAgentStore.getState().focusDeck[course],
+      setFocusDeck: (ids) => useAgentStore.getState().setFocusDeck(course, ids),
+      saveNote: ({ title, body }) => useStore.getState().upsertNode({ kind: 'note', course, title, body, links: [] }),
+    }
+  }
 
   function startClass() {
     setInCall(true)
     setLines([])
     linesRef.current = []
     const focusNames = focusRef.current.map((c) => c.name)
+    // Privacy: the learner's name is only sent if they set one themselves.
+    const name = sharedName(useStore.getState().playerName)
     void send(
-      `(Stage direction: ${playerName} just joined the video class. Greet them by name in one or two lines${
+      `(Stage direction: ${name ?? 'The learner'} just joined the video class. Greet them by name in one or two lines${
         focusNames.length ? `, mention we will work on ${focusNames.slice(0, 3).join(', ')}` : ''
       }, and ask a first warm-up question.)`,
       true,
@@ -233,7 +315,7 @@ function Tutor({ course }: { course: CourseId }) {
     const cardNames = focus.map((c) => c.name)
     const transcript = visible
       .slice(-HISTORY)
-      .map((l) => `${l.role === 'user' ? playerName : TUTOR_NAME}: ${l.content}`)
+      .map((l) => `${l.role === 'user' ? 'Learner' : TUTOR_NAME}: ${l.content}`)
       .join('\n')
       .slice(-7500)
     try {
@@ -263,7 +345,7 @@ function Tutor({ course }: { course: CourseId }) {
         body = res.reply
       }
       if (cardNames.length && !/\[\[/.test(body)) body += `\n\nFocus cards: ${cardNames.map((n) => `[[${n}]]`).join(' · ')}`
-      useStore.getState().upsertNode({ kind: 'note', course, title, body, links: [] })
+      useStore.getState().upsertNode({ kind: 'note', course, title, body: aiNoteBody(body), links: [] })
       useStore.getState().addXp(15)
       setSaveMsg(`Saved “${title}” to your Knowledge Map (+15 XP).`)
     } catch (e) {
@@ -272,7 +354,8 @@ function Tutor({ course }: { course: CourseId }) {
   }
 
   const visible = lines.filter((l) => !l.hidden)
-  const focusIds = focus.map((c) => c.id).join(',')
+  const arenaIds = [...new Set([...focus.map((c) => c.id), ...focusDeck])]
+  const deckCards = focusDeck
 
   return (
     <div className="tutor">
@@ -292,6 +375,14 @@ function Tutor({ course }: { course: CourseId }) {
             ))}
           </div>
         )}
+        <div className="seg prompt-seg" title="Prompt version (demo): V1 initial · V2 refined · V3 final with knowledge base + tools">
+          <span className="seg-label">Prompt</span>
+          {PROMPT_HISTORY.map((p) => (
+            <button key={p.version} className={promptVersion === p.version ? 'on' : ''} onClick={() => setPromptVersion(p.version)} title={`${p.label}: ${p.changes[0]}`}>
+              {p.version.toUpperCase()}
+            </button>
+          ))}
+        </div>
         {offline && <span className="offline-pill" title="No OPENROUTER_API_KEY on the server">offline demo mode</span>}
       </header>
 
@@ -323,11 +414,11 @@ function Tutor({ course }: { course: CourseId }) {
           {saveMsg && <p className="save-msg">{saveMsg}</p>}
 
           {rapid ? (
-            <RapidFire key={rapidKey} course={course} level={jlptLevel} sttLang={sttLang} onDone={onRapidDone} onClose={() => setRapid(false)} />
+            <RapidFire key={rapidKey} course={course} level={jlptLevel} sttLang={sttLang} cards={practiceCards} onDone={onRapidDone} onClose={() => { setRapid(false); setPracticeCards(undefined) }} />
           ) : (
             <div className="focus panel">
               <h3>Your focus today</h3>
-              {focus.length ? (
+              {focus.length || deckCards.length ? (
                 <>
                   <ul>
                     {focus.map((c) => (
@@ -338,7 +429,13 @@ function Tutor({ course }: { course: CourseId }) {
                       </li>
                     ))}
                   </ul>
-                  <Link className="btn" to={`/play/${course}?focus=${encodeURIComponent(focusIds)}`}>
+                  {deckCards.length > 0 && (
+                    <p className="dim deck-line">
+                      Focus deck for your next run (saved by {TUTOR_NAME}): {deckCards.map((id) => cardName(id)).join(', ')}{' '}
+                      <button type="button" className="ghost mini" onClick={() => useAgentStore.getState().setFocusDeck(course, [])}>Clear</button>
+                    </p>
+                  )}
+                  <Link className="btn" to={playLink(course, arenaIds)}>
                     <PixelSprite sprite={swordIcon} scale={2} className="tico" /> Train these in the arena
                   </Link>
                 </>
@@ -367,13 +464,22 @@ function Tutor({ course }: { course: CourseId }) {
             {visible.map((l, i) => (
               <div key={i} className={`msg ${l.role}`}>
                 <div className="who">{l.role === 'user' ? playerName : TUTOR_NAME}</div>
-                <div className="bubble">
-                  {l.role === 'assistant' ? <ReactMarkdown>{l.content}</ReactMarkdown> : l.content}
+                <div className="bubble-wrap">
+                  <div className="bubble">
+                    {l.role === 'assistant' ? <ReactMarkdown>{l.content}</ReactMarkdown> : l.content}
+                  </div>
+                  {l.role === 'assistant' && (
+                    <button className="replay" title="Replay" aria-label="Replay" onClick={() => say(l.content)}>
+                      <PixelSprite sprite={replayIcon} scale={2} className="tico" />
+                    </button>
+                  )}
                 </div>
                 {l.role === 'assistant' && (
-                  <button className="replay" title="Replay" aria-label="Replay" onClick={() => say(l.content)}>
-                    <PixelSprite sprite={replayIcon} scale={2} className="tico" />
-                  </button>
+                  <div className="ai-meta">
+                    <span className="ai-note">AI-generated{l.offline ? ' (offline demo, no LLM)' : ''} — check sources · prompt {(l.version ?? 'v3').toUpperCase()}</span>
+                    {l.sources && <SourceChips sources={l.sources} />}
+                    {l.trace && <TraceView trace={l.trace} />}
+                  </div>
                 )}
               </div>
             ))}

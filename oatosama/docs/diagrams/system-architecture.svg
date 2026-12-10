@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" font-family="Segoe UI, Helvetica, Arial, 'Noto Sans JP', sans-serif">
+<title>Oatosama system architecture</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#33415c"/></marker></defs>
+<rect width="100%" height="100%" fill="#f7f9fc"/>
+<text x="640" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#1b2433">Oatosama: how the three modes feed each other</text>
+<rect x="40" y="60" width="260" height="100" rx="10" fill="#fff8e6" stroke="#33415c" stroke-width="2"/>
+<text x="170.0" y="86" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">Course content</text>
+<text x="170.0" y="108" text-anchor="middle" font-size="14" fill="#1b2433">117 cards, 27 enemies, glossaries</text>
+<text x="170.0" y="127" text-anchor="middle" font-size="14" fill="#1b2433">every rule cites a book/paper</text>
+<text x="170.0" y="146" text-anchor="middle" font-size="14" fill="#1b2433">src/content</text>
+<rect x="700" y="60" width="240" height="100" rx="10" fill="#f1f1f1" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="820.0" y="86" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">Offline planner</text>
+<text x="820.0" y="108" text-anchor="middle" font-size="14" fill="#1b2433">used when no API key</text>
+<text x="820.0" y="127" text-anchor="middle" font-size="14" fill="#1b2433">or in the static preview</text>
+<text x="820.0" y="146" text-anchor="middle" font-size="14" fill="#1b2433">src/agent/offlinePlanner.ts</text>
+<rect x="1030" y="60" width="220" height="100" rx="10" fill="#fff0f0" stroke="#33415c" stroke-width="2"/>
+<text x="1140.0" y="86" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">Server: /api/chat</text>
+<text x="1140.0" y="108" text-anchor="middle" font-size="14" fill="#1b2433">guard: origin, rate limit</text>
+<text x="1140.0" y="127" text-anchor="middle" font-size="14" fill="#1b2433">OPENROUTER_API_KEY</text>
+<text x="1140.0" y="146" text-anchor="middle" font-size="14" fill="#1b2433">-&gt; OpenRouter LLM</text>
+<rect x="40" y="280" width="240" height="110" rx="10" fill="#e8f0ff" stroke="#33415c" stroke-width="2"/>
+<text x="160.0" y="306" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">PLAY (card roguelite)</text>
+<text x="160.0" y="328" text-anchor="middle" font-size="14" fill="#1b2433">cast a card by saying</text>
+<text x="160.0" y="347" text-anchor="middle" font-size="14" fill="#1b2433">or typing it; knowledge</text>
+<text x="160.0" y="366" text-anchor="middle" font-size="14" fill="#1b2433">decides damage (src/game)</text>
+<rect x="370" y="280" width="240" height="110" rx="10" fill="#ffffff" stroke="#33415c" stroke-width="2"/>
+<text x="490.0" y="306" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">Learner store</text>
+<text x="490.0" y="328" text-anchor="middle" font-size="14" fill="#1b2433">localStorage: card stats,</text>
+<text x="490.0" y="347" text-anchor="middle" font-size="14" fill="#1b2433">runs, level, map nodes</text>
+<text x="490.0" y="366" text-anchor="middle" font-size="14" fill="#1b2433">src/store/useStore.ts</text>
+<rect x="700" y="280" width="240" height="110" rx="10" fill="#e9f8ee" stroke="#33415c" stroke-width="2"/>
+<text x="820.0" y="306" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">AI CLASS: Oato-sensei</text>
+<text x="820.0" y="328" text-anchor="middle" font-size="14" fill="#1b2433">tool-using RAG agent</text>
+<text x="820.0" y="347" text-anchor="middle" font-size="14" fill="#1b2433">prompt V1 / V2 / V3</text>
+<text x="820.0" y="366" text-anchor="middle" font-size="14" fill="#1b2433">src/tutor, src/agent</text>
+<rect x="370" y="520" width="240" height="110" rx="10" fill="#e8f0ff" stroke="#33415c" stroke-width="2"/>
+<text x="490.0" y="546" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">KNOWLEDGE MAP</text>
+<text x="490.0" y="568" text-anchor="middle" font-size="14" fill="#1b2433">graph of cards + notes</text>
+<text x="490.0" y="587" text-anchor="middle" font-size="14" fill="#1b2433">markdown, [[wikilinks]]</text>
+<text x="490.0" y="606" text-anchor="middle" font-size="14" fill="#1b2433">mind maps (src/graph)</text>
+<rect x="700" y="520" width="240" height="110" rx="10" fill="#fff8e6" stroke="#33415c" stroke-width="2"/>
+<text x="820.0" y="546" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">Knowledge base (RAG)</text>
+<text x="820.0" y="568" text-anchor="middle" font-size="14" fill="#1b2433">224 docs built from content</text>
+<text x="820.0" y="587" text-anchor="middle" font-size="14" fill="#1b2433">+ learner notes; BM25</text>
+<text x="820.0" y="606" text-anchor="middle" font-size="14" fill="#1b2433">src/kb</text>
+<rect x="1030" y="520" width="220" height="110" rx="10" fill="#e8f0ff" stroke="#33415c" stroke-width="2"/>
+<text x="1140.0" y="546" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">Rapid Fire</text>
+<text x="1140.0" y="568" text-anchor="middle" font-size="14" fill="#1b2433">60 s quiz on chosen cards</text>
+<text x="1140.0" y="587" text-anchor="middle" font-size="14" fill="#1b2433">results update card stats</text>
+<text x="1140.0" y="606" text-anchor="middle" font-size="14" fill="#1b2433">tutor gives feedback</text>
+<path d="M120,160 L120,278" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="130" y="210" text-anchor="start" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">cards, enemies,</text>
+<text x="130" y="226" text-anchor="start" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">cited rules</text>
+<path d="M280,335 L368,335" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="324" y="325" text-anchor="middle" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">every cast</text>
+<path d="M610,335 L698,335" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="654" y="325" text-anchor="middle" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">profile</text>
+<path d="M820,280 L820,162" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+<text x="830" y="225" text-anchor="start" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">no key</text>
+<path d="M940,305 L1160,305 L1160,162" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1050" y="297" text-anchor="middle" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">messages + 5 tools</text>
+<path d="M1120,162 L1120,265 L942,265" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1030" y="257" text-anchor="middle" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">reply / tool_calls</text>
+<path d="M820,390 L820,518" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="830" y="460" text-anchor="start" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">retrieve [S#]</text>
+<path d="M920,390 L1140,390 L1140,518" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1040" y="410" text-anchor="middle" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">make_practice_round</text>
+<path d="M740,390 L590,518" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="652" y="452" text-anchor="end" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">save_note_to_map</text>
+<path d="M720,280 L720,235 L230,235 L230,278" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="475" y="227" text-anchor="middle" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">add_to_focus_deck -&gt; next Play run (?focus=)</text>
+<path d="M160,390 L160,575 L368,575" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="170" y="470" text-anchor="start" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">spells landed twice</text>
+<text x="170" y="486" text-anchor="start" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">unlock card nodes</text>
+<path d="M610,560 L698,560" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="654" y="552" text-anchor="middle" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">notes</text>
+<text x="40" y="705" text-anchor="start" font-size="13" font-weight="400" fill="#3c4a63">Content is also indexed into the knowledge base (card, glossary, enemy and guide docs), so the tutor and the game use the same rules.</text>
+</svg>

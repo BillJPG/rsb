@@ -1,6 +1,7 @@
 import type { Card, CourseId, JlptLevel, RunSummary } from '../types'
 import { cardById, decks } from '../content'
 import { useStore } from '../store/useStore'
+import { sharedName } from '../agent/profile'
 
 export const TUTOR_NAME = 'Oato-sensei'
 
@@ -38,7 +39,8 @@ function describeRun(r: RunSummary): string {
 export interface PromptInput {
   course: CourseId
   jlptLevel: JlptLevel
-  playerName: string
+  /** Only a name the learner typed themselves; undefined = do not send any name (privacy). */
+  playerName?: string
   weak: Card[]
   runs: RunSummary[]
 }
@@ -51,7 +53,7 @@ export function buildSystemPromptFrom(p: PromptInput): string {
       : 'Foundations of AI (search, probability, machine learning, neural networks)'
   const lines: string[] = [
     `You are ${TUTOR_NAME}, a friendly, upbeat tutor in the gamified learning app "Oatosama", teaching ${subject}.`,
-    `The learner's name is ${p.playerName}. This is a live, spoken video class: keep every turn short (at most 120 words), warm and conversational. No long lists, no headings.`,
+    `${p.playerName ? `The learner's name is ${p.playerName}.` : 'The learner has not shared a name; just say "you".'} This is a live, spoken video class: keep every turn short (at most 120 words), warm and conversational. No long lists, no headings.`,
     'Teach Socratically: ask one question at a time, let the learner try first, then give a hint or a brief correction. Praise specific progress.',
   ]
   if (p.course === 'ja') {
@@ -82,7 +84,7 @@ export function buildSystemPrompt(course: CourseId, weak: Card[] = weakCards(cou
   return buildSystemPromptFrom({
     course,
     jlptLevel: s.jlptLevel,
-    playerName: s.playerName,
+    playerName: sharedName(s.playerName),
     weak,
     runs: s.runs,
   })

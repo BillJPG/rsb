@@ -94,6 +94,20 @@ function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
 }
 
 /**
+ * What the voice reads: no "[offline demo]" tag, no [S1] citation labels, markdown links reduced to
+ * their text, [[wikilinks]] to their name, and no markdown symbols.
+ */
+export function speechText(text: string): string {
+  return text
+    .replace(/\[offline demo\]\s*/g, '')
+    .replace(/\s?\[S\d{1,2}\]/g, '')
+    .replace(/\[\[([^\]|]+)(\|[^\]]+)?\]\]/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/[*_`#>]/g, '')
+}
+
+/**
  * Speak text. Splits into segments so Japanese runs use a ja-JP voice (when available) and the rest
  * an en-US voice. onStart/onEnd bracket the whole utterance (drive the avatar's mouth).
  */
@@ -104,7 +118,7 @@ export function speak(text: string, onStart?: () => void, onEnd?: () => void) {
   }
   const synth = window.speechSynthesis
   synth.cancel()
-  const clean = text.replace(/\[offline demo\]\s*/g, '').replace(/[*_`#>]/g, '')
+  const clean = speechText(text)
   // Split into sentence-ish chunks, then tag each chunk by script.
   const chunks = clean.match(/[^。．.!?！？\n]+[。．.!?！？]?/g) ?? [clean]
   const segs: { text: string; lang: string }[] = []

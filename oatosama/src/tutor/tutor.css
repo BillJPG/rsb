@@ -225,3 +225,37 @@
 .tutor .tico { vertical-align: -3px; margin-right: 2px; }
 .tutor h3 .tico { vertical-align: -2px; }
 .tutor .mic .tico, .tutor .replay .tico { margin: 0; }
+
+/* ---------- agent: prompt selector, transparency line, source chips, trace ---------- */
+.tutor .prompt-seg .seg-label { padding: 6px 8px; font-size: 13px; color: var(--px-fog); border-right: 3px solid var(--px-ink0); display: inline-flex; align-items: center; }
+.bubble-wrap { position: relative; }
+.ai-meta { margin: 8px 3px 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.ai-note { color: var(--px-fog); font-size: 13px; }
+.source-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tutor .source-chips .chip {
+  min-height: 28px; padding: 2px 8px; font-size: 13px; background: var(--px-tea0); color: var(--px-tea3);
+  border: 2px solid var(--px-ink0); box-shadow: inset 2px 2px 0 var(--px-tea1), 2px 2px 0 var(--px-ink0);
+}
+.tutor .source-chips .chip.on, .tutor .source-chips .chip:hover { background: var(--px-tea1); color: var(--px-bone); }
+.chip-src { color: var(--px-fog); }
+.tutor .source-chips .chip.on .chip-src, .tutor .source-chips .chip:hover .chip-src { color: var(--px-tea3); }
+.source-panel {
+  flex-basis: 100%; padding: 8px 10px; background: var(--px-ink2); color: var(--px-paper);
+  border: 3px solid var(--px-ink0); box-shadow: inset 2px 2px 0 var(--px-ink3), 3px 3px 0 var(--px-ink0);
+}
+.source-panel p { margin: 4px 0; line-height: 1.45; }
+.source-panel .sp-head b { color: var(--px-tea3); font-weight: normal; }
+.source-panel .sp-ex { color: var(--px-bone); }
+.source-panel .dim { font-size: 13px; }
+.agent-trace { background: var(--px-ink2); border: 3px solid var(--px-ink0); box-shadow: 2px 2px 0 var(--px-ink0); padding: 4px 8px; }
+.agent-trace summary { cursor: pointer; color: var(--px-amb2); font-size: 13px; }
+.agent-trace summary:focus-visible { outline: 3px solid var(--px-amb2); outline-offset: 2px; }
+.agent-trace ol { margin: 6px 0 2px; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; line-height: 1.4; color: var(--px-paper); }
+.agent-trace li b { color: var(--px-bone); font-weight: normal; }
+.agent-trace li.retrieval::marker { color: var(--px-tea2); }
+.agent-trace li.tool::marker { color: var(--px-amb1); }
+.agent-trace li.answer::marker { color: var(--px-grn1); }
+.agent-trace li.fail { color: var(--px-red2); }
+.agent-trace code { font-family: var(--px-font); background: var(--px-ink1); padding: 0 3px; word-break: break-all; }
+.tutor button.mini { min-height: 26px; padding: 0 6px; font-size: 13px; }
+.deck-line { margin: 8px 0 0; }

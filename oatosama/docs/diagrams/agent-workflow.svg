@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800" font-family="Segoe UI, Helvetica, Arial, 'Noto Sans JP', sans-serif">
+<title>Oato-sensei agent workflow (prompt V3)</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#33415c"/></marker></defs>
+<rect width="100%" height="100%" fill="#f7f9fc"/>
+<text x="640" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#1b2433">Oato-sensei agent loop (prompt V3: RAG + tools)</text>
+<rect x="30" y="70" width="210" height="110" rx="10" fill="#e8f0ff" stroke="#33415c" stroke-width="2"/>
+<text x="135.0" y="96" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">1. Learner message</text>
+<text x="135.0" y="118" text-anchor="middle" font-size="14" fill="#1b2433">typed or spoken</text>
+<text x="135.0" y="137" text-anchor="middle" font-size="14" fill="#1b2433">in AI Class</text>
+<rect x="280" y="70" width="220" height="110" rx="10" fill="#e9f8ee" stroke="#33415c" stroke-width="2"/>
+<text x="390.0" y="96" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">2. Auto retrieval</text>
+<text x="390.0" y="118" text-anchor="middle" font-size="14" fill="#1b2433">BM25 over 224 KB docs</text>
+<text x="390.0" y="137" text-anchor="middle" font-size="14" fill="#1b2433">+ learner notes</text>
+<text x="390.0" y="156" text-anchor="middle" font-size="14" fill="#1b2433">relevance + JLPT filter</text>
+<rect x="540" y="70" width="220" height="110" rx="10" fill="#fff8e6" stroke="#33415c" stroke-width="2"/>
+<text x="650.0" y="96" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">3. Build prompt V3</text>
+<text x="650.0" y="118" text-anchor="middle" font-size="14" fill="#1b2433">persona + learner profile</text>
+<text x="650.0" y="137" text-anchor="middle" font-size="14" fill="#1b2433">Sources [S1]..[S4]</text>
+<text x="650.0" y="156" text-anchor="middle" font-size="14" fill="#1b2433">citation, tool, safety rules</text>
+<rect x="800" y="70" width="210" height="110" rx="10" fill="#fff0f0" stroke="#33415c" stroke-width="2"/>
+<text x="905.0" y="96" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">4. /api/chat (server)</text>
+<text x="905.0" y="118" text-anchor="middle" font-size="14" fill="#1b2433">origin check, rate limit</text>
+<text x="905.0" y="137" text-anchor="middle" font-size="14" fill="#1b2433">size caps, tool checks</text>
+<text x="905.0" y="156" text-anchor="middle" font-size="14" fill="#1b2433">API key stays here</text>
+<rect x="1050" y="70" width="200" height="110" rx="10" fill="#fff0f0" stroke="#33415c" stroke-width="2"/>
+<text x="1150.0" y="96" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">5. OpenRouter LLM</text>
+<text x="1150.0" y="118" text-anchor="middle" font-size="14" fill="#1b2433">default gpt-4o-mini</text>
+<text x="1150.0" y="137" text-anchor="middle" font-size="14" fill="#1b2433">5 tool schemas offered</text>
+<path d="M240,125 L278,125" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M500,125 L538,125" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M760,125 L798,125" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M1010,125 L1048,125" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<polygon points="1150,268 1245,320 1150,372 1055,320" fill="#fff4d6" stroke="#9a6b00" stroke-width="2"/>
+<text x="1150" y="325" text-anchor="middle" font-size="15" font-weight="700" fill="#1b2433">tool calls?</text>
+<path d="M1150,180 L1150,266" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="690" y="258" width="330" height="150" rx="10" fill="#e9f8ee" stroke="#33415c" stroke-width="2"/>
+<text x="855.0" y="284" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">6. Run tools in the browser</text>
+<text x="855.0" y="306" text-anchor="middle" font-size="14" fill="#1b2433">search_knowledge_base</text>
+<text x="855.0" y="325" text-anchor="middle" font-size="14" fill="#1b2433">get_learner_profile</text>
+<text x="855.0" y="344" text-anchor="middle" font-size="14" fill="#1b2433">make_practice_round</text>
+<text x="855.0" y="363" text-anchor="middle" font-size="14" fill="#1b2433">add_to_focus_deck</text>
+<text x="855.0" y="382" text-anchor="middle" font-size="14" fill="#1b2433">save_note_to_map</text>
+<path d="M1055,320 L1022,320" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1038" y="311" text-anchor="middle" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">yes</text>
+<rect x="330" y="258" width="320" height="150" rx="10" fill="#e8f0ff" stroke="#33415c" stroke-width="2"/>
+<text x="490.0" y="284" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">App side effects</text>
+<text x="490.0" y="306" text-anchor="middle" font-size="14" fill="#1b2433">Rapid Fire quiz opens</text>
+<text x="490.0" y="325" text-anchor="middle" font-size="14" fill="#1b2433">focus deck for next Play run</text>
+<text x="490.0" y="344" text-anchor="middle" font-size="14" fill="#1b2433">note + [[links]] on Knowledge Map</text>
+<text x="490.0" y="363" text-anchor="middle" font-size="14" fill="#1b2433">new sources labelled [S#]</text>
+<path d="M690,333 L652,333" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M985,258 L985,232 L1100,232 L1100,182" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1000" y="250" text-anchor="start" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">tool results, back to the LLM</text>
+<text x="992" y="205" text-anchor="start" font-size="13" font-weight="400" fill="#3c4a63">max 4 rounds,</text>
+<text x="992" y="221" text-anchor="start" font-size="13" font-weight="400" fill="#3c4a63">3 calls/round</text>
+<path d="M1150,372 L1150,470" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1166" y="425" text-anchor="start" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">no</text>
+<rect x="1010" y="472" width="250" height="110" rx="10" fill="#fff8e6" stroke="#33415c" stroke-width="2"/>
+<text x="1135.0" y="498" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">7. Citation check</text>
+<text x="1135.0" y="520" text-anchor="middle" font-size="14" fill="#1b2433">remove any [S#] that</text>
+<text x="1135.0" y="539" text-anchor="middle" font-size="14" fill="#1b2433">was not retrieved</text>
+<text x="1135.0" y="558" text-anchor="middle" font-size="14" fill="#1b2433">(enforceCitations)</text>
+<rect x="560" y="472" width="400" height="130" rx="10" fill="#e8f0ff" stroke="#33415c" stroke-width="2"/>
+<text x="760.0" y="498" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">8. Answer shown to the learner</text>
+<text x="760.0" y="520" text-anchor="middle" font-size="14" fill="#1b2433">inline citations [S1], source chips</text>
+<text x="760.0" y="539" text-anchor="middle" font-size="14" fill="#1b2433">(snippet, rule, book/paper)</text>
+<text x="760.0" y="558" text-anchor="middle" font-size="14" fill="#1b2433">&quot;How I answered&quot; trace</text>
+<text x="760.0" y="577" text-anchor="middle" font-size="14" fill="#1b2433">&quot;AI-generated - check sources&quot; label</text>
+<path d="M1010,527 L962,527" fill="none" stroke="#33415c" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="30" y="472" width="470" height="130" rx="10" fill="#f1f1f1" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="265.0" y="498" text-anchor="middle" font-size="17" font-weight="700" fill="#1b2433">Offline / static preview (no API key)</text>
+<text x="265.0" y="520" text-anchor="middle" font-size="14" fill="#1b2433">deterministic planner picks a tool by intent rules,</text>
+<text x="265.0" y="539" text-anchor="middle" font-size="14" fill="#1b2433">runs the same real tools, answers only from</text>
+<text x="265.0" y="558" text-anchor="middle" font-size="14" fill="#1b2433">retrieved hits, declines harmful requests,</text>
+<text x="265.0" y="577" text-anchor="middle" font-size="14" fill="#1b2433">every answer marked [offline demo]</text>
+<path d="M840,180 L840,205 L265,205 L265,470" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+<text x="560" y="199" text-anchor="middle" font-size="13" fill="#3c4a63" stroke="#f7f9fc" stroke-width="4" paint-order="stroke">server reports offline (no key)</text>
+<path d="M500,537 L558,537" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+<text x="30" y="650" text-anchor="start" font-size="14" font-weight="400" fill="#3c4a63">Stage directions (class greeting, Rapid Fire feedback) skip tools. Prompt V1 and V2 skip retrieval and tools: one plain model call.</text>
+<text x="30" y="675" text-anchor="start" font-size="14" font-weight="400" fill="#3c4a63">Code: src/agent/loop.ts, tools.ts, sources.ts, prompts.ts, offlinePlanner.ts; src/kb/index.ts; api/chat.ts, api/_guard.ts.</text>
+<text x="30" y="700" text-anchor="start" font-size="14" font-weight="400" fill="#3c4a63">Only steps 4 and 5 leave the browser; learner data stays in localStorage.</text>
+</svg>

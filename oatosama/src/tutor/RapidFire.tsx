@@ -37,12 +37,14 @@ interface Props {
   course: CourseId
   level: JlptLevel
   sttLang: string
+  /** Cards chosen by the tutor agent (make_practice_round); otherwise weak cards + level pool. */
+  cards?: Card[]
   onDone: (results: RapidResult[]) => void
   onClose: () => void
 }
 
-export default function RapidFire({ course, level, sttLang, onDone, onClose }: Props) {
-  const [cards] = useState(() => pickRound(course, level))
+export default function RapidFire({ course, level, sttLang, cards: chosen, onDone, onClose }: Props) {
+  const [cards] = useState(() => (chosen?.length ? chosen.slice(0, ROUND_SIZE) : pickRound(course, level)))
   const [idx, setIdx] = useState(0)
   const [input, setInput] = useState('')
   const [results, setResults] = useState<RapidResult[]>([])
@@ -149,7 +151,20 @@ export default function RapidFire({ course, level, sttLang, onDone, onClose }: P
         <span className="rapid-meta">
           {idx + 1}/{cards.length} · <PixelSprite sprite={flameIcon} scale={2} className="tico" /> streak {streak} · {left}s
         </span>
-        <button className="ghost" onClick={onClose}>Quit</button>
+        <button
+          className="ghost"
+          onClick={() => {
+            // Quitting after answering some cards still reports them, so the tutor can give feedback on the misses.
+            if (results.length && !reported.current) {
+              reported.current = true
+              listener.current?.abort()
+              onDone(results)
+            }
+            onClose()
+          }}
+        >
+          Quit
+        </button>
       </div>
       <div className="timer-bar">
         <div className={`timer-fill ${left <= 10 ? 'low' : ''}`} style={{ width: `${pct}%` }} />

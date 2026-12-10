@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import type { Card, CourseId } from '../types'
 import { decks } from '../content'
 import { useStore } from '../store/useStore'
+import { useAgentStore } from '../agent/agentStore'
 import { matches } from '../lib/match'
 import {
   acceptedAnswers,
@@ -122,7 +123,10 @@ export default function GamePage() {
 
 function Game({ course }: { course: CourseId }) {
   const [search] = useSearchParams()
-  const focusParam = useMemo(() => (search.get('focus') ?? '').split(',').map((s) => s.trim()).filter(Boolean), [search])
+  const urlFocus = useMemo(() => (search.get('focus') ?? '').split(',').map((s) => s.trim()).filter(Boolean), [search])
+  // No ?focus= in the URL (Play started from the nav or Home): use the focus deck the AI tutor saved.
+  const savedDeck = useAgentStore((s) => s.focusDeck[course])
+  const focusParam = urlFocus.length ? urlFocus : savedDeck
   const jlptLevel = useStore((s) => s.jlptLevel)
   const setJlptLevel = useStore((s) => s.setJlptLevel)
   const baseContent = useMemo(() => buildContent(course, decks[course], jlptLevel), [course, jlptLevel])
@@ -165,6 +169,9 @@ function Game({ course }: { course: CourseId }) {
     setHint(false)
     const weak = useStore.getState().weakCardIds(course, 8)
     const g = startRun(baseContent, { seed: (Date.now() ^ (Math.random() * 1e9)) | 0, focus: focusParam, weak })
+    // The tutor's saved focus deck is used once: clear it after it has been dealt into a run.
+    const saved = useAgentStore.getState().focusDeck[course]
+    if (saved.length && saved.some((id) => focusParam.includes(id))) useAgentStore.getState().setFocusDeck(course, [])
     lastSeq.current = g.seq
     endedSeed.current = null
     setTut(null)

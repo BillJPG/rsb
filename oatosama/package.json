@@ -9,7 +9,8 @@
     "start": "NODE_ENV=production node server/dev.mjs",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "build:preview": "tsc -b && VITE_STATIC=1 vite build --base ./ --outDir dist-preview"
+    "build:preview": "tsc -b && VITE_STATIC=1 vite build --base ./ --outDir dist-preview",
+    "eval": "tsx scripts/eval.ts"
   },
   "dependencies": {
     "dotenv": "^18.0.10",
